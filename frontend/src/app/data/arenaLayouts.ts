@@ -1,5 +1,6 @@
 export type ArenaLayout = {
   id: string;
+  venueId: string | null;
   name: string;
   city: string;
   sectors: {
@@ -11,6 +12,7 @@ export type ArenaLayout = {
 export const arenaLayouts: ArenaLayout[] = [
   {
     id: "molot",
+    venueId: null,
     name: "УДС «Молот»",
     city: "Пермь",
     sectors: [
@@ -21,8 +23,9 @@ export const arenaLayouts: ArenaLayout[] = [
   },
   {
     id: "demo-arena",
-    name: "Тестовая арена",
-    city: "Другой город",
+    venueId: "deb65b58-e78b-4b6d-9d8f-eec655a3e6bc",
+    name: "Demo arena",
+    city: "Пермь",
     sectors: [
       { id: "A", position: "top" },
       { id: "B", position: "left" },

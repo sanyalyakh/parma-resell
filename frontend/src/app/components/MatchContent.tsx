@@ -14,6 +14,12 @@ type MatchContentProps = {
       position: "top" | "bottom" | "left" | "right";
     }[];
   };
+  matchInfo: {
+    opponent: string;
+    formattedDate: string;
+    formattedTime: string;
+    venueName: string;
+  };
   offers: {
     id: string;
     sector: string;
@@ -26,7 +32,7 @@ type MatchContentProps = {
     sector: string;
     row: number;
     number: number;
-    status: "available" | "active" | "reserved" | "sold";
+    status: "available" | "active" | "reserved" | "sold" | "unavailable";
   }[];
 };
 
@@ -37,6 +43,7 @@ export default function MatchContent({
   arena,
   offers,
   seats,
+  matchInfo,
 }: MatchContentProps) {
   const [selectedSector, setSelectedSector] = useState(
     arena.sectors[0]?.id ?? ""
@@ -63,6 +70,7 @@ export default function MatchContent({
     <div>
       <SeatMap
         layout={arena}
+        matchInfo={matchInfo}
         offers={offers}
         seats={seats}
         selectedSector={selectedSector}

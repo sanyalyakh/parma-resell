@@ -20,7 +20,7 @@ type SeatsResponse = {
     sector: string;
     row: string | number;
     number: string | number;
-    status: "available" | "active" | "reserved" | "sold";
+    status: "available" | "active" | "reserved" | "sold" | "unavailable";
   }[];
 };
 
@@ -95,7 +95,15 @@ export default async function MatchPage({
     status: item.status,
   }));
 
-  const arena = arenaLayouts[0];
+  const arena = arenaLayouts.find(
+    (layout) => layout.venueId === match.venue_id
+  );
+
+  if (!arena) {
+    throw new Error(
+      `Для арены «${match.venue_name}» пока нет схемы рассадки.`
+    );
+  }
 
   const formattedDate = new Intl.DateTimeFormat("ru-RU", {
     day: "numeric",
@@ -147,6 +155,12 @@ export default async function MatchPage({
             arena={arena}
             offers={matchOffers}
             seats={matchSeats}
+            matchInfo={{
+              opponent: match.opponent,
+              formattedDate,
+              formattedTime,
+              venueName: match.venue_name,
+            }}
           />
         </div>
 

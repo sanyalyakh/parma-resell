@@ -12,6 +12,12 @@ type SeatMapProps = {
       position: "top" | "bottom" | "left" | "right";
     }[];
   };
+  matchInfo: {
+    opponent: string;
+    formattedDate: string;
+    formattedTime: string;
+    venueName: string;
+  };
   offers: {
     id: string;
     sector: string;
@@ -24,7 +30,7 @@ type SeatMapProps = {
     sector: string;
     row: number;
     number: number;
-    status: "available" | "active" | "reserved" | "sold";
+    status: "available" | "active" | "reserved" | "sold" | "unavailable";
   }[];
   selectedSector: string;
   selectedRow: number | null;
@@ -35,8 +41,8 @@ type SeatMapProps = {
 };
 
 export default function SeatMap({
-
   layout,
+  matchInfo,
   offers,
   seats,
   selectedSector,
@@ -47,7 +53,6 @@ export default function SeatMap({
   onSeatChange,
 }: SeatMapProps) {
   const [isPurchaseModalOpen, setIsPurchaseModalOpen] = useState(false);
-  const [paymentNotice, setPaymentNotice] = useState(false);
   const normalizeSector = (sector: string) =>
     sector.replace(/^Сектор\s+/i, "").trim();
 
@@ -254,10 +259,7 @@ export default function SeatMap({
 
                 <button
                   type="button"
-                  onClick={() => {
-                    setPaymentNotice(false);
-                    setIsPurchaseModalOpen(true);
-                  }}
+                  onClick={() => setIsPurchaseModalOpen(true)}
                   className="w-full rounded-xl bg-[#F28C28] px-6 py-3 font-bold text-white transition hover:bg-[#e47b19] sm:w-auto"
                 >
                   Перейти к покупке
@@ -328,7 +330,7 @@ export default function SeatMap({
       {/* Модальное окно подтверждения заказа */}
       {isPurchaseModalOpen && selectedOffer && (
         <div
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]"
+          className="fixed inset-0 z-[100] flex h-dvh items-start justify-center overflow-y-auto overscroll-contain bg-black/50 px-4 py-4 pt-[max(16px,env(safe-area-inset-top))] pb-[max(16px,env(safe-area-inset-bottom))] backdrop-blur-[2px]"
           style={{ animation: "purchaseOverlayIn 180ms ease-out" }}
           onClick={() => setIsPurchaseModalOpen(false)}
         >
@@ -336,7 +338,7 @@ export default function SeatMap({
             role="dialog"
             aria-modal="true"
             aria-labelledby="purchase-modal-title"
-            className="relative w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl sm:p-8"
+            className="relative my-auto max-h-[calc(100dvh-32px)] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl sm:p-8"
             style={{
               animation:
                 "purchaseModalIn 220ms cubic-bezier(0.16, 1, 0.3, 1)",
@@ -361,15 +363,33 @@ export default function SeatMap({
               id="purchase-modal-title"
               className="mt-2 text-2xl font-black text-gray-900"
             >
-              Подтверждение заказа
+              Информация о предложении
             </h2>
 
             <p className="mt-2 text-sm text-gray-500">
-              Проверьте выбранное место и сумму заказа.
+              Проверьте информацию о матче и выбранном месте.
             </p>
 
-            {/* Информация о заказе */}
+            {/* Информация о матче */}
             <div className="mt-6 rounded-xl bg-[#F3F6FA] p-4">
+              <p className="text-xs font-bold uppercase tracking-wider text-gray-500">
+                Матч
+              </p>
+
+              <h3 className="mt-2 text-xl font-black text-gray-900">
+                ПАРМА — {matchInfo.opponent}
+              </h3>
+
+              <p className="mt-2 text-sm text-gray-600">
+                {matchInfo.formattedDate} · {matchInfo.formattedTime}
+              </p>
+
+              <p className="mt-1 text-sm text-gray-600">
+                {matchInfo.venueName}
+              </p>
+
+              <div className="my-5 border-t border-gray-200" />
+
               <p className="text-xs font-bold uppercase tracking-wider text-gray-500">
                 Выбранное место
               </p>
@@ -399,7 +419,7 @@ export default function SeatMap({
 
               <div className="mt-5 border-t border-gray-200 pt-4">
                 <p className="text-sm font-medium text-gray-500">
-                  Сумма заказа
+                  Стоимость предложения
                 </p>
 
                 <p className="mt-1 text-3xl font-black text-[#0057A8]">
@@ -408,32 +428,29 @@ export default function SeatMap({
               </div>
             </div>
 
-            {/* Кнопка оплаты */}
-            <button
-              type="button"
-              onClick={() => setPaymentNotice(true)}
-              className="mt-6 w-full rounded-xl bg-[#F28C28] px-6 py-4 font-bold text-white transition hover:bg-[#e47b19] active:scale-[0.98]"
+            {/* Предупреждение о покупке */}
+            <div
+              role="status"
+              className="mt-5 rounded-xl border border-orange-200 bg-orange-50 p-4"
             >
-              Оплатить
-            </button>
-
-            {paymentNotice && (
-              <p
-                role="status"
-                className="mt-4 rounded-lg bg-blue-50 p-3 text-sm text-[#0057A8]"
-              >
-                Переход к оплате будет подключён после определения схемы
-                интеграции с билетным оператором.
+              <p className="font-bold text-gray-900">
+                Покупка временно недоступна
               </p>
-            )}
+
+              <p className="mt-2 text-sm leading-relaxed text-gray-600">
+                Интеграция с билетным оператором ещё не завершена.
+                Оформление заказа и оплата пока недоступны.
+              </p>
+            </div>
 
             <button
               type="button"
               onClick={() => setIsPurchaseModalOpen(false)}
-              className="mt-3 w-full rounded-xl px-6 py-3 text-sm font-bold text-gray-500 transition hover:bg-gray-100"
+              className="mt-6 w-full rounded-xl bg-[#0057A8] px-6 py-3 font-bold text-white transition hover:bg-[#004580]"
             >
-              Вернуться к выбору места
+              Понятно
             </button>
+
           </div>
         </div>
       )}
