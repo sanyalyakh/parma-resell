@@ -16,7 +16,7 @@ from app.models import Club, Listing, Match, Order, Seat, SeasonTicket, User, Ve
 @with_appcontext
 def seed_demo():
     """Create a fictional match, test account, ticket and completed order."""
-    if current_app.config.get("APP_ENV") == "production" or os.getenv("ALLOW_DEMO_SEED") != "1":
+    if current_app.config.get("APP_ENV") != "development" or os.getenv("ALLOW_DEMO_SEED") != "1":
         raise click.ClickException("Demo seed disabled: set ALLOW_DEMO_SEED=1 outside production")
     password = os.getenv("DEMO_USER_PASSWORD", "")
     if len(password) < 8:
@@ -69,6 +69,10 @@ def seed_demo():
         seller_ticket = SeasonTicket(holder_id=seller.id, club_id=club.id, seat_id=seller_seat.id, season="2026/27", provider_ticket_id="DEMO-TICKET-002", verification_status="verified")
         db.session.add(seller_ticket)
         db.session.flush()
+    for demo_ticket, owner, position in ((ticket, user, seat), (seller_ticket, seller, seller_seat)):
+        if (demo_ticket.holder_id != owner.id or demo_ticket.seat_id != position.id
+                or demo_ticket.season != "2026/27"):
+            raise click.ClickException("Demo ticket identity mismatch")
     now = datetime.now(timezone.utc)
     for event_id, opponent, starts, state in (
         ("DEMO-PAST-001", "УНИКС (демо)", now - timedelta(days=14), "completed"),
@@ -84,7 +88,7 @@ def seed_demo():
         listing = db.session.scalar(select(Listing).where(Listing.season_ticket_id == listing_ticket.id, Listing.match_id == match.id))
         if listing is None:
             listing = Listing(season_ticket_id=listing_ticket.id, match_id=match.id,
-                              price_kopecks=150000, status="sold" if state == "completed" else "draft")
+                              price_kopecks=150000, status="sold" if state == "completed" else "published")
             db.session.add(listing)
             db.session.flush()
         if state == "completed":
@@ -105,13 +109,11 @@ def seed_demo():
             if offer is None:
                 db.session.add(Listing(match_id=future.id, season_ticket_id=demo_ticket.id,
                     price_kopecks=price, status="published"))
-            elif offer.status == "draft":
-                offer.status = "published"
         for number in ("14", "15"):
             if db.session.scalar(select(Seat).where(Seat.venue_id == venue.id,
                     Seat.sector == "A", Seat.row == "1", Seat.number == number)) is None:
                 db.session.add(Seat(venue_id=venue.id, sector="A", row="1", number=number))
-    # Additional fixtures for seller drafts; never publish offers for these events.
+    # Publish only the second fixture holder inventory; preserve the first holder for drafts.
     for event_id, opponent, days in (
         ("DEMO-SELLER-001", "Зенит (демо)", 21),
         ("DEMO-SELLER-002", "Локомотив-Кубань (демо)", 28),
@@ -120,9 +122,18 @@ def seed_demo():
         event = db.session.scalar(select(Match).where(
             Match.club_id == club.id, Match.provider_event_id == event_id))
         if event is None:
-            db.session.add(Match(club_id=club.id, venue_id=venue.id,
+            event = Match(club_id=club.id, venue_id=venue.id,
                 opponent=opponent, starts_at=now + timedelta(days=days),
-                status="scheduled", provider_event_id=event_id))
+                status="scheduled", provider_event_id=event_id)
+            db.session.add(event)
+            db.session.flush()
+        if (event.venue_id == venue.id and event.status == "scheduled"
+                and seller_ticket.verification_status == "verified"):
+            offer = db.session.scalar(select(Listing).where(
+                Listing.match_id == event.id, Listing.season_ticket_id == seller_ticket.id))
+            if offer is None:
+                db.session.add(Listing(match_id=event.id, season_ticket_id=seller_ticket.id,
+                    price_kopecks=100000 + days * 2000, status="published"))
     db.session.commit()
     click.echo("Demo data ready: phone +79990000001; password from DEMO_USER_PASSWORD")
 
