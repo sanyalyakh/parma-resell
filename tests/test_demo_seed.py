@@ -7,6 +7,7 @@ from app.models import Club, Listing, Match, Order, SeasonTicket, User
 
 class TestConfig:
     TESTING = True
+    APP_ENV = "development"
     SECRET_KEY = "demo-test"
     SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
     SQLALCHEMY_TRACK_MODIFICATIONS = False
@@ -24,7 +25,7 @@ def test_demo_seed_idempotent_and_isolated(monkeypatch):
         assert db.session.query(Club).filter_by(slug="parma-demo").count() == 1
         assert db.session.query(Match).count() == 5
         assert db.session.query(SeasonTicket).count() == 2
-        assert db.session.query(Listing).count() == 3
+        assert db.session.query(Listing).count() == 6
         assert db.session.query(Order).count() == 1
         buyer = db.session.query(User).filter_by(phone="+79990000001").one()
         assert db.session.query(SeasonTicket).filter_by(holder_id=buyer.id).count() == 1
@@ -117,8 +118,51 @@ def test_seller_draft_flow(monkeypatch):
         assert client.post("/api/my/listings", json=payload, headers=auth).status_code == 409
         assert len(client.get(url, headers=auth).json["items"]) == 2
         assert runner.invoke(args=["seed-demo"]).exit_code == 0
-        assert client.get("/api/matches/" + match["id"] + "/listings").json["items"] == []
+        assert all(x["id"] != listing["id"] for x in client.get("/api/matches/" + match["id"] + "/listings").json["items"])
         assert any(x["id"] == listing["id"] and x["status"] == "draft"
                    for x in client.get("/api/my/listings", headers=auth).json["items"])
+        db.session.remove()
+        db.drop_all()
+
+
+def test_multi_match_catalog_read_only(monkeypatch):
+    monkeypatch.setenv("ALLOW_DEMO_SEED", "1")
+    monkeypatch.setenv("DEMO_USER_PASSWORD", "test-demo-password")
+    app = create_app(TestConfig)
+    with app.app_context():
+        db.create_all()
+        runner = app.test_cli_runner()
+        assert runner.invoke(args=["seed-demo"]).exit_code == 0
+        client = app.test_client()
+        matches = client.get("/api/matches").json["items"]
+        assert len(matches) == 4
+        for match in matches:
+            base = "/api/matches/" + match["id"]
+            offers = client.get(base + "/listings").json["items"]
+            seats = client.get(base + "/seats").json["items"]
+            assert offers
+            assert {s["listing_id"] for s in seats if s["status"] == "available"} == {o["id"] for o in offers}
+            for offer in offers:
+                seat = next(s for s in seats if s["id"] == offer["seat_id"])
+                assert seat["price_kopecks"] == offer["price_kopecks"]
+                assert seat["number"] == offer["number"]
+            for seat in seats:
+                if seat["status"] != "available":
+                    assert seat["listing_id"] is None and seat["price_kopecks"] is None
+        listing = db.session.get(Listing, offers[0]["id"])
+        listing.status = "reserved"
+        db.session.commit()
+        assert runner.invoke(args=["seed-demo"]).exit_code == 0
+        assert next(s for s in client.get(base + "/seats").json["items"] if s["id"] == offers[0]["seat_id"])["status"] == "reserved"
+        listing.status = "sold"
+        db.session.commit()
+        assert runner.invoke(args=["seed-demo"]).exit_code == 0
+        assert next(s for s in client.get(base + "/seats").json["items"] if s["id"] == offers[0]["seat_id"])["status"] == "sold"
+        login = client.post("/api/auth/login", json={"phone": "+79990000001", "password": "test-demo-password"})
+        auth = {"Authorization": "Bearer " + login.json["access_token"]}
+        assert client.post("/api/listings/" + listing.id + "/reserve", headers=auth).status_code == 503
+        assert db.session.query(Order).count() == 1
+        app.config["APP_ENV"] = "production"
+        assert client.get(base + "/listings").json["items"] == []
         db.session.remove()
         db.drop_all()
