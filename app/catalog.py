@@ -1,7 +1,6 @@
 """Public read-only catalog endpoints."""
-from datetime import datetime, timezone
-from flask import Blueprint, jsonify, request, current_app
-import os
+from flask import Blueprint, jsonify, request
+from app.demo_market import eligible_offers
 from sqlalchemy import select
 
 from app.extensions import db
@@ -58,29 +57,13 @@ def match_detail(match_id):
 
 
 def public_match_listings(match):
-    club = db.session.get(Club, match.club_id)
-    starts = match.starts_at
-    if starts.tzinfo is None:
-        starts = starts.replace(tzinfo=timezone.utc)
-    if (current_app.config.get("APP_ENV") == "production"
-            or os.getenv("ALLOW_DEMO_SEED") != "1"
-            or not club or club.slug != "parma-demo" or club.ticket_provider != "mock"
-            or match.provider_event_id != "DEMO-FUTURE-001"
-            or match.status != "scheduled" or starts <= datetime.now(timezone.utc)):
-        return []
-    return db.session.execute(
-        select(Listing, Seat)
-        .join(SeasonTicket, Listing.season_ticket_id == SeasonTicket.id)
-        .join(Seat, SeasonTicket.seat_id == Seat.id)
-        .where(Listing.match_id == match.id,
-               SeasonTicket.club_id == match.club_id,
-               Seat.venue_id == match.venue_id,
-               SeasonTicket.verification_status == "verified",
-               SeasonTicket.season == "2026/27",
-               SeasonTicket.provider_ticket_id.in_(("DEMO-TICKET-001", "DEMO-TICKET-002")),
-               Listing.status.in_(("published", "reserved", "sold")))
-        .order_by(Listing.id)
-    ).all()
+    by_seat = {}
+    priority = {"published": 1, "reserved": 2, "sold": 3}
+    for listing, seat in eligible_offers(match):
+        previous = by_seat.get(seat.id)
+        if previous is None or priority[listing.status] > priority[previous[0].status]:
+            by_seat[seat.id] = (listing, seat)
+    return list(by_seat.values())
 
 
 @bp.get("/matches/<uuid:match_id>/listings")
