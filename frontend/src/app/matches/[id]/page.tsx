@@ -95,14 +95,13 @@ export default async function MatchPage({
     status: item.status,
   }));
 
+  // Все домашние матчи PARMA проводятся на УДС «Молот».
   const arena = arenaLayouts.find(
-    (layout) => layout.venueId === match.venue_id
+    (layout) => layout.id === "molot"
   );
 
   if (!arena) {
-    throw new Error(
-      `Для арены «${match.venue_name}» пока нет схемы рассадки.`
-    );
+    throw new Error("Не найден макет УДС «Молот».");
   }
 
   const formattedDate = new Intl.DateTimeFormat("ru-RU", {
@@ -145,7 +144,7 @@ export default async function MatchPage({
           <div className="rounded-xl bg-gray-50 px-5 py-4">
             <p className="text-sm text-gray-500">Место проведения</p>
             <p className="mt-1 font-bold">
-              Домашняя арена БК «ПАРМА»
+              {arena.name}
             </p>
           </div>
         </div>
@@ -159,7 +158,7 @@ export default async function MatchPage({
               opponent: match.opponent,
               formattedDate,
               formattedTime,
-              venueName: match.venue_name,
+              venueName: arena.name,
             }}
           />
         </div>

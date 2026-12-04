@@ -1,17 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import type { ArenaLayout } from "@/app/data/arenaLayouts";
+import ArenaMapSvg from "./ArenaMapSvg";
 
 type SeatMapProps = {
-  layout: {
-    id: string;
-    name: string;
-    city: string;
-    sectors: {
-      id: string;
-      position: "top" | "bottom" | "left" | "right";
-    }[];
-  };
+  layout: ArenaLayout;
   matchInfo: {
     opponent: string;
     formattedDate: string;
@@ -53,22 +47,41 @@ export default function SeatMap({
   onSeatChange,
 }: SeatMapProps) {
   const [isPurchaseModalOpen, setIsPurchaseModalOpen] = useState(false);
-  const normalizeSector = (sector: string) =>
-    sector.replace(/^Сектор\s+/i, "").trim();
+  const [selectedRegionId, setSelectedRegionId] = useState<string | null>(
+    () =>
+      layout.mapSections
+        ?.flatMap((section) => section.blocks)
+        .find((block) => block.sectorCode === selectedSector)?.id ?? null
+  );
+
+  useEffect(() => {
+    const matchingBlock = layout.mapSections
+      ?.flatMap((section) => section.blocks)
+      .find((block) => block.sectorCode === selectedSector);
+
+    setSelectedRegionId(matchingBlock?.id ?? null);
+  }, [layout.id, selectedSector]);
+
+  const normalizeSector = (sector: string) => sector.trim();
+
+  const hasSectorSeats = (sectorId: string) =>
+  seats.some(
+    (seat) =>
+      normalizeSector(seat.sector) ===
+      normalizeSector(sectorId)
+  );
 
   const sectorSeats = seats.filter(
-    (seat) =>
-      normalizeSector(seat.sector) === normalizeSector(selectedSector)
+    (seat) => seat.sector.trim() === selectedSector.trim()
   );
 
   const availableOffers = offers.filter(
-    (offer) =>
-      normalizeSector(offer.sector) === normalizeSector(selectedSector)
+    (offer) => offer.sector.trim() === selectedSector.trim()
   );
 
   const selectedOffer = offers.find(
     (offer) =>
-      normalizeSector(offer.sector) === normalizeSector(selectedSector) &&
+      offer.sector.trim() === selectedSector.trim() &&
       offer.row === selectedRow &&
       offer.seat === selectedSeat
   );
@@ -108,12 +121,31 @@ export default function SeatMap({
     onSeatChange(null);
   };
 
-  const sectorButtonClass = (sectorId: string) =>
-    `flex min-w-0 items-center justify-center rounded-xl border-2 font-black transition ${
-      selectedSector === sectorId
-        ? "border-[#0057A8] bg-[#0057A8] text-white"
-        : "border-blue-100 bg-white text-[#0057A8] hover:border-[#0057A8]"
+  const handleRegionChange = (
+    regionId: string,
+    sectorCode: string
+  ) => {
+    setSelectedRegionId(regionId);
+    onSectorChange(sectorCode);
+    onRowChange(null);
+    onSeatChange(null);
+  };
+
+  const selectedRegion = layout.mapSections
+    ?.flatMap((section) => section.blocks)
+    .find((block) => block.id === selectedRegionId);
+
+  const sectorButtonClass = (sectorId: string) => {
+    const hasSeats = hasSectorSeats(sectorId);
+
+    return `flex min-w-0 items-center justify-center rounded-xl border-2 font-black transition ${
+      !hasSeats
+        ? "border-gray-200 bg-gray-100 text-gray-400 cursor-not-allowed"
+        : selectedSector === sectorId
+          ? "border-[#0057A8] bg-[#0057A8] text-white"
+          : "border-blue-100 bg-white text-[#0057A8] hover:border-[#0057A8]"
     }`;
+  };
 
   return (
     <div className="rounded-2xl border border-gray-200 bg-white p-4 sm:p-6">
@@ -127,6 +159,14 @@ export default function SeatMap({
       </div>
 
       {/* Схема арены */}
+      {layout.mapSections?.length ? (
+        <ArenaMapSvg
+          layout={layout}
+          seats={seats}
+          selectedRegionId={selectedRegionId}
+          onRegionChange={handleRegionChange}
+        />
+      ) : (
       <div className="mx-auto max-w-2xl rounded-2xl bg-[#F3F6FA] p-2 sm:p-6">
         <div className="grid grid-cols-[minmax(0,0.75fr)_minmax(0,2fr)_minmax(0,0.75fr)] gap-2 sm:gap-3">
 
@@ -137,6 +177,7 @@ export default function SeatMap({
               .map((sector) => (
                 <button
                   key={sector.id}
+                  disabled={!hasSectorSeats(sector.id)}
                   onClick={() => handleSectorChange(sector.id)}
                   aria-pressed={selectedSector === sector.id}
                   className={`${sectorButtonClass(sector.id)} min-w-16 px-3 py-3 text-sm sm:min-w-24 sm:px-5 sm:py-6 sm:text-base`}
@@ -153,6 +194,7 @@ export default function SeatMap({
               .map((sector) => (
                 <button
                   key={sector.id}
+                  disabled={!hasSectorSeats(sector.id)}
                   onClick={() => handleSectorChange(sector.id)}
                   aria-pressed={selectedSector === sector.id}
                   className={`${sectorButtonClass(sector.id)} min-h-16 px-1 py-4 text-sm sm:min-h-24 sm:px-3 sm:py-8 sm:text-base`}
@@ -185,6 +227,7 @@ export default function SeatMap({
               .map((sector) => (
                 <button
                   key={sector.id}
+                  disabled={!hasSectorSeats(sector.id)}
                   onClick={() => handleSectorChange(sector.id)}
                   aria-pressed={selectedSector === sector.id}
                   className={`${sectorButtonClass(sector.id)} min-h-16 px-1 py-4 text-sm sm:min-h-24 sm:px-3 sm:py-8 sm:text-base`}
@@ -201,6 +244,7 @@ export default function SeatMap({
               .map((sector) => (
                 <button
                   key={sector.id}
+                  disabled={!hasSectorSeats(sector.id)}
                   onClick={() => handleSectorChange(sector.id)}
                   aria-pressed={selectedSector === sector.id}
                   className={`${sectorButtonClass(sector.id)} min-w-16 px-3 py-3 text-sm sm:min-w-24 sm:px-5 sm:py-6 sm:text-base`}
@@ -215,13 +259,16 @@ export default function SeatMap({
         <div className="mt-3 rounded-lg bg-white px-2 py-3 text-center text-[10px] font-bold tracking-wider text-gray-400 sm:mt-4 sm:text-xs sm:tracking-widest">
           {layout.name.toUpperCase()} · {layout.city.toUpperCase()}
         </div>
-      </div>
+      </div>)}
 
       {/* Выбранный сектор */}
       <p className="mt-6 text-center text-sm text-gray-600 sm:text-base">
         Выбран сектор:{" "}
         <span className="font-black text-[#0057A8]">
-          {selectedSector || "не выбран"}
+          {selectedRegion?.label ||
+            selectedRegion?.zoneName ||
+            selectedSector ||
+            "не выбран"}
         </span>
       </p>
 
@@ -238,7 +285,7 @@ export default function SeatMap({
 
           {offers.filter(
             (offer) =>
-              normalizeSector(offer.sector) === selectedSector &&
+              offer.sector.trim() === selectedSector.trim() &&
               offer.row === selectedRow &&
               offer.seat === selectedSeat
           )
@@ -338,7 +385,7 @@ export default function SeatMap({
             role="dialog"
             aria-modal="true"
             aria-labelledby="purchase-modal-title"
-            className="relative my-auto max-h-[calc(100dvh-32px)] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl sm:p-8"
+            className="relative my-auto max-h-[calc(100dvh-32px)] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl sm:p-8" 
             style={{
               animation:
                 "purchaseModalIn 220ms cubic-bezier(0.16, 1, 0.3, 1)",
@@ -457,3 +504,4 @@ export default function SeatMap({
     </div>
   );
 }
+

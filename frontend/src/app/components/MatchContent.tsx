@@ -1,19 +1,11 @@
-
 "use client";
 
 import { useState } from "react";
 import SeatMap from "./SeatMap";
+import type { ArenaLayout } from "@/app/data/arenaLayouts";
 
 type MatchContentProps = {
-  arena: {
-    id: string;
-    name: string;
-    city: string;
-    sectors: {
-      id: string;
-      position: "top" | "bottom" | "left" | "right";
-    }[];
-  };
+  arena: ArenaLayout;
   matchInfo: {
     opponent: string;
     formattedDate: string;
