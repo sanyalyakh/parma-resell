@@ -116,8 +116,8 @@ export default async function MatchPage({
   }).format(new Date(match.starts_at));
 
   return (
-    <main className="min-h-screen bg-gray-50 px-6 py-16 md:px-16">
-      <div className="mx-auto max-w-4xl rounded-2xl bg-white p-8 shadow-sm">
+    <main className="min-h-screen bg-gray-50 px-3 py-8 sm:px-6 sm:py-10 lg:px-10">
+      <div className="mx-auto w-full max-w-[1600px] rounded-2xl bg-white p-4 shadow-sm sm:p-6 lg:p-8">
         <p className="mb-3 text-sm font-bold uppercase tracking-widest text-[#F28C28]">
           PARMA RESELL
         </p>
