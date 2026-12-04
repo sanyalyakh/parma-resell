@@ -30,7 +30,7 @@ type MatchContentProps = {
 };
 
 const normalizeSector = (sector: string) =>
-  sector.replace(/^Сектор\s+/i, "").trim();
+  sector.replace(/^сектор\s+/i, "").trim().toUpperCase();
 
 export default function MatchContent({
   arena,
@@ -46,6 +46,10 @@ export default function MatchContent({
   const [selectedSeat, setSelectedSeat] = useState<number | null>(null);
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc");
 
+  // Меняем ключ только при выборе предложения.
+  // Это обновляет внутреннее состояние подсветки карты.
+  const [mapSelectionKey, setMapSelectionKey] = useState(0);
+
   const filteredOffers = offers.filter(
     (offer) =>
       normalizeSector(offer.sector) === normalizeSector(selectedSector)
@@ -57,11 +61,21 @@ export default function MatchContent({
       : b.price - a.price
   );
 
+  const handleOfferSelect = (offer: (typeof offers)[number]) => {
+    setSelectedSector(normalizeSector(offer.sector));
+    setSelectedRow(offer.row);
+    setSelectedSeat(offer.seat);
+
+    // Пересоздаём SeatMap, чтобы он выбрал фигуру нового сектора.
+    setMapSelectionKey((current) => current + 1);
+  };
+
   return (
     <div className="grid min-w-0 grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(300px,3fr)]">
       {/* Левая колонка — карта и выбор места */}
       <div className="min-w-0">
         <SeatMap
+          key={mapSelectionKey}
           layout={arena}
           matchInfo={matchInfo}
           offers={offers}
@@ -153,11 +167,7 @@ export default function MatchContent({
 
                     <button
                       type="button"
-                      onClick={() => {
-                        setSelectedSector(normalizeSector(offer.sector));
-                        setSelectedRow(offer.row);
-                        setSelectedSeat(offer.seat);
-                      }}
+                      onClick={() => handleOfferSelect(offer)}
                       className="shrink-0 rounded-lg bg-[#0057A8] px-4 py-2 text-sm font-bold text-white transition hover:bg-[#004580]"
                     >
                       На схеме

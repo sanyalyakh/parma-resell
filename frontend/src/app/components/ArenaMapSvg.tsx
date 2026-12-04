@@ -17,6 +17,13 @@ type ArenaMapSvgProps = {
     number: number;
     status: "available" | "active" | "reserved" | "sold" | "unavailable";
   }[];
+  offers: {
+    id: string;
+    sector: string;
+    row: number;
+    seat: number;
+    price: number;
+  }[];
   selectedRegionId: string | null;
   onRegionChange: (regionId: string, sectorCode: string) => void;
   previewMode?: boolean;
@@ -28,7 +35,9 @@ type RenderedBlock = {
   tooltip: string;
   isSelected: boolean;
   isSoldOut: boolean;
+  isUnavailable: boolean;
   fill: string;
+  stroke: string;
 };
 
 type PointerPoint = {
@@ -48,9 +57,13 @@ type Gesture = {
   startCenterY: number;
 };
 
+const normalizeSector = (sector: string) =>
+  sector.replace(/^сектор\s+/i, "").trim().toUpperCase();
+
 export default function ArenaMapSvg({
   layout,
   seats,
+  offers,
   selectedRegionId,
   onRegionChange,
 }: ArenaMapSvgProps) {
@@ -126,8 +139,6 @@ export default function ArenaMapSvg({
   ) => {
     const rect = event.currentTarget.getBoundingClientRect();
 
-    event.currentTarget.setPointerCapture(event.pointerId);
-
     const point = {
       x: event.clientX - rect.left,
       y: event.clientY - rect.top,
@@ -188,7 +199,6 @@ export default function ArenaMapSvg({
 
     if (!gesture) return;
 
-    // Увеличение двумя пальцами
     if (points.length === 2 && gesture.mode === "pinch") {
       event.preventDefault();
 
@@ -232,7 +242,6 @@ export default function ArenaMapSvg({
       return;
     }
 
-    // Перемещение одним пальцем при увеличении
     if (points.length === 1 && gesture.mode === "pan") {
       if (gesture.startScale <= 1) return;
 
@@ -280,12 +289,17 @@ export default function ArenaMapSvg({
     }
   };
 
-  // Получение мест в секторе
-  const getSectorSeats = (sectorCode: string) => {
-    return seats.filter(
-      (seat) => seat.sector.trim() === sectorCode.trim()
+  const getSectorSeats = (sectorCode: string) =>
+    seats.filter(
+      (seat) =>
+        normalizeSector(seat.sector) === normalizeSector(sectorCode)
     );
-  };
+
+  const getSectorOffers = (sectorCode: string) =>
+    offers.filter(
+      (offer) =>
+        normalizeSector(offer.sector) === normalizeSector(sectorCode)
+    );
 
   const getPlaceWord = (count: number) => {
     const lastTwoDigits = count % 100;
@@ -303,32 +317,46 @@ export default function ArenaMapSvg({
     (section) =>
       section.blocks.map((block) => {
         const blockSeats = getSectorSeats(block.sectorCode);
+        const blockOffers = getSectorOffers(block.sectorCode);
 
-        const availableCount = blockSeats.filter(
+        const availableSeats = blockSeats.filter(
           (seat) =>
             seat.status === "available" || seat.status === "active"
         ).length;
-
-        const isSelected = selectedRegionId === block.id;
 
         const isSoldOut =
           blockSeats.length > 0 &&
           blockSeats.every((seat) => seat.status === "sold");
 
+        // Сектор доступен для выбора, если в нём есть предложения
+        // и он не отмечен как полностью проданный.
+        const hasOffers = blockOffers.length > 0;
+        const isUnavailable = !hasOffers || isSoldOut;
+
+        const isSelected =
+          selectedRegionId === block.id && !isUnavailable;
+
         const fill = isSelected
           ? "#FCE8D5"
           : isSoldOut
             ? `url(#sold-hatch-${layout.id})`
-            : availableCount > 0
+            : hasOffers
               ? "#EAF2FC"
               : "#EEF2F7";
 
-        const tooltipText =
-          blockSeats.length === 0
-            ? "Нет данных о местах"
-            : availableCount > 0
-              ? `Доступно: ${availableCount} ${getPlaceWord(availableCount)}`
-              : "Нет доступных мест";
+        const stroke = isSelected
+          ? "#F28C28"
+          : isSoldOut
+            ? "#A8C6ED"
+            : hasOffers
+              ? "#0057A8"
+              : "#D1D5DB";
+
+        const tooltipText = isSoldOut
+          ? "Все места проданы"
+          : hasOffers
+            ? `Доступно предложений: ${blockOffers.length}`
+            : "Нет доступных предложений";
 
         return {
           block,
@@ -336,15 +364,28 @@ export default function ArenaMapSvg({
           tooltip: `${block.label || block.sectorCode} · ${tooltipText}`,
           isSelected,
           isSoldOut,
+          isUnavailable,
           fill,
+          stroke,
         };
       })
   );
 
+  // Выбор только сектора с доступными предложениями
   const handleBlockClick = (
     blockId: string,
     sectorCode: string
   ) => {
+    const hasOffers = getSectorOffers(sectorCode).length > 0;
+
+    const blockSeats = getSectorSeats(sectorCode);
+
+    const isSoldOut =
+      blockSeats.length > 0 &&
+      blockSeats.every((seat) => seat.status === "sold");
+
+    if (!hasOffers || isSoldOut) return;
+
     onRegionChange(blockId, sectorCode);
   };
 
@@ -416,7 +457,6 @@ export default function ArenaMapSvg({
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
             onPointerCancel={handlePointerUp}
-            onLostPointerCapture={handlePointerUp}
           >
             <div
               className="absolute inset-0 h-full w-full"
@@ -439,33 +479,33 @@ export default function ArenaMapSvg({
                     ({
                       block,
                       fill,
+                      stroke,
                       isSelected,
+                      isUnavailable,
                       tooltip,
-                      isSoldOut,
                     }) => (
                       <path
                         key={block.id}
                         d={block.shape}
                         fill={fill}
-                        stroke="#0057A8"
-                        strokeWidth="0.65"
+                        stroke={stroke}
+                        strokeWidth={isSelected ? "1.1" : "0.65"}
                         strokeLinejoin="round"
                         role="button"
-                        tabIndex={0}
+                        tabIndex={isUnavailable ? -1 : 0}
                         aria-label={tooltip}
                         aria-pressed={isSelected}
-                        aria-disabled={isSoldOut}
+                        aria-disabled={isUnavailable}
                         title={tooltip}
                         className="focus:outline-none"
                         style={{
-                          cursor: "pointer",
+                          cursor: isUnavailable
+                            ? "not-allowed"
+                            : "pointer",
                           outline: "none",
                         }}
                         onClick={() =>
-                          handleBlockClick(
-                            block.id,
-                            block.sectorCode
-                          )
+                          handleBlockClick(block.id, block.sectorCode)
                         }
                         onKeyDown={(event) =>
                           handleKeyDown(
@@ -543,9 +583,7 @@ export default function ArenaMapSvg({
                           dominantBaseline="middle"
                           fontSize={fontSize}
                           fontWeight="700"
-                          fill={
-                            isSelected ? "#C96A16" : "#263449"
-                          }
+                          fill={isSelected ? "#C96A16" : "#263449"}
                         >
                           {block.label}
                         </text>
@@ -585,7 +623,7 @@ export default function ArenaMapSvg({
 
         <div className="flex items-center gap-2 text-xs text-gray-600">
           <span className="h-4 w-4 rounded border-2 border-[#F28C28] bg-[#FCE8D5]" />
-          Выбранная фигура
+          Выбранный сектор
         </div>
 
         <div className="flex items-center gap-2 text-xs text-gray-600">
