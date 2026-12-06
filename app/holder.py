@@ -8,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from app.auth import require_auth
 from app.extensions import db
 from app.models import Listing, Match, SeasonTicket, Seat, Venue, Order
-from app.pricing import calculate_price, demo_allowed
+from app.pricing import calculate_price, demo_allowed, publication_allowed, DEMO_TICKETS
 
 bp = Blueprint("holder", __name__, url_prefix="/api")
 
@@ -265,10 +265,46 @@ def delete_listing(listing_id):
     return jsonify(deleted=True, listing_id=listing_id)
 
 
+@bp.post("/my/listings/<listing_id>/publish")
+@require_auth
+def publish_listing(listing_id):
+    listing = owned_listing(listing_id)
+    if listing is None:
+        return error("listing_not_found", 404)
+    match = db.session.get(Match, listing.match_id)
+    if not publication_allowed(match):
+        return error("publication_disabled", 403)
+    if listing.status not in ("draft", "published"):
+        return error("listing_not_publishable", 409)
+    if has_orders(listing):
+        return error("listing_has_orders", 409)
+    ticket, failure = validate_ticket(listing.season_ticket_id, match, listing.id)
+    if failure:
+        return error(*failure)
+    if ticket.season != "2026/27" or ticket.provider_ticket_id not in DEMO_TICKETS:
+        return error("ticket_not_eligible_for_demo", 409)
+    # Serialize publication for the physical seat, including different season tickets.
+    db.session.execute(select(Seat.id).where(Seat.id == ticket.seat_id).with_for_update()).scalar_one()
+    conflict = db.session.scalar(select(Listing.id).join(SeasonTicket).where(
+        Listing.match_id == match.id, SeasonTicket.seat_id == ticket.seat_id,
+        Listing.id != listing.id, Listing.status.in_(("published", "reserved", "sold"))
+    ).limit(1))
+    if conflict is not None:
+        return error("seat_conflict", 409)
+    price = calculate_price(match, ticket.seat_id)
+    if price is None:
+        return error("price_not_available", 409)
+    if listing.status == "published":
+        return jsonify(listing=listing_json(listing))
+    listing.price_kopecks = price
+    listing.status = "published"
+    return save_listing(listing, 200)
+
+
 @bp.post("/my/listings/<listing_id>/withdraw")
 @require_auth
 def withdraw_listing(listing_id):
-    listing = db.session.get(Listing, listing_id)
+    listing = owned_listing(listing_id)
     ticket = db.session.get(SeasonTicket, listing.season_ticket_id) if listing else None
     if ticket is None or ticket.holder_id != g.current_user.id:
         return error("listing_not_found", 404)
