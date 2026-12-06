@@ -119,3 +119,15 @@ class AuditEvent(db.Model):
     action = db.Column(db.String(80), nullable=False)
     details = db.Column(db.JSON, nullable=False, default=dict)
     created_at = db.Column(db.DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+
+
+class MatchSeatPrice(TimestampMixin, db.Model):
+    __tablename__ = "match_seat_prices"
+    id = db.Column(db.String(36), primary_key=True, default=new_id)
+    match_id = db.Column(db.String(36), db.ForeignKey("matches.id"), nullable=False)
+    seat_id = db.Column(db.String(36), db.ForeignKey("seats.id"), nullable=False)
+    price_kopecks = db.Column(db.Integer, nullable=False)
+    __table_args__ = (
+        db.UniqueConstraint("match_id", "seat_id", name="uq_match_seat_price"),
+        db.CheckConstraint("price_kopecks > 0 AND price_kopecks <= 100000000", name="ck_match_seat_price"),
+    )
