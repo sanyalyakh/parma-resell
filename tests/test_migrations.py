@@ -24,5 +24,5 @@ def test_initial_migration_creates_all_domain_tables(tmp_path):
         tables = set(inspect(db.engine).get_table_names())
         assert {"alembic_version", "clubs", "users", "venues", "seats",
                 "matches", "season_tickets", "listings", "orders",
-                "audit_events"} <= tables
+                "audit_events", "match_seat_prices"} <= tables
         upgrade(directory=migrations_dir)  # Reapplying the latest revision is safe.
