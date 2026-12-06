@@ -17,3 +17,10 @@ def calculate_price(match, seat_id):
         return None
     return db.session.scalar(select(MatchSeatPrice.price_kopecks).where(
         MatchSeatPrice.match_id == match.id, MatchSeatPrice.seat_id == seat_id))
+
+
+DEMO_EVENTS = ("DEMO-FUTURE-001", "DEMO-SELLER-001", "DEMO-SELLER-002", "DEMO-SELLER-003")
+DEMO_TICKETS = ("DEMO-TICKET-001", "DEMO-TICKET-002", "DEMO-TICKET-003")
+
+def publication_allowed(match):
+    return demo_allowed(match) and match.provider_event_id in DEMO_EVENTS
