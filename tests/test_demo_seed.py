@@ -7,6 +7,7 @@ from app.models import Club, Listing, Match, Order, SeasonTicket, User
 
 class TestConfig:
     TESTING = True
+    APP_ENV = "development"
     SECRET_KEY = "demo-test"
     SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
     SQLALCHEMY_TRACK_MODIFICATIONS = False
@@ -23,11 +24,11 @@ def test_demo_seed_idempotent_and_isolated(monkeypatch):
         assert runner.invoke(args=["seed-demo"]).exit_code == 0
         assert db.session.query(Club).filter_by(slug="parma-demo").count() == 1
         assert db.session.query(Match).count() == 5
-        assert db.session.query(SeasonTicket).count() == 2
+        assert db.session.query(SeasonTicket).count() == 3
         assert db.session.query(Listing).count() == 3
         assert db.session.query(Order).count() == 1
         buyer = db.session.query(User).filter_by(phone="+79990000001").one()
-        assert db.session.query(SeasonTicket).filter_by(holder_id=buyer.id).count() == 1
+        assert db.session.query(SeasonTicket).filter_by(holder_id=buyer.id).count() == 2
         assert db.session.query(Order).filter_by(buyer_id=buyer.id).count() == 1
         login = app.test_client().post("/api/auth/login", json={
             "phone": "+79990000001", "password": "test-demo-password"
@@ -97,7 +98,7 @@ def test_seller_draft_flow(monkeypatch):
             return {"Authorization": "Bearer " + response.json["access_token"]}
         auth = headers("+79990000001")
         other = headers("+79990000002")
-        ticket = client.get("/api/my/tickets", headers=auth).json["items"][0]
+        ticket = next(t for t in client.get("/api/my/tickets", headers=auth).json["items"] if t["number"] == "12")
         assert (ticket["sector"], ticket["row"], ticket["number"]) == ("A", "1", "12")
         assert ticket["venue_name"] == "Demo arena"
         url = "/api/my/tickets/" + ticket["id"] + "/eligible-matches"
@@ -105,13 +106,13 @@ def test_seller_draft_flow(monkeypatch):
         matches = client.get(url, headers=auth).json["items"]
         assert len(matches) == 3
         match = matches[0]
-        payload = {"season_ticket_id": ticket["id"], "match_id": match["id"],
-                   "price_kopecks": 123400, "status": "published"}
+        payload = {"season_ticket_id": ticket["id"], "match_id": match["id"]}
         assert client.post("/api/my/listings", json=payload, headers=other).status_code == 404
         response = client.post("/api/my/listings", json=payload, headers=auth)
         assert response.status_code == 201
         listing = response.json["listing"]
         assert listing["status"] == "draft"
+        assert listing["price_kopecks"] == match["price_kopecks"]
         assert listing["number"] == "12"
         assert listing["opponent"] == match["opponent"]
         assert client.post("/api/my/listings", json=payload, headers=auth).status_code == 409
