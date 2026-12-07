@@ -1,13 +1,14 @@
-# Seller listing API
+# Seller listings API (automatic pricing)
 
-All /api/my endpoints require Bearer authentication. Responses use JSON.
+All endpoints require Authorization: Bearer <access_token>.
+GET /api/my/tickets and GET /api/my/listings retain their response fields.
+GET /api/my/tickets/{ticket_id}/eligible-matches returns items with existing match fields plus price_kopecks; unpriced matches are excluded.
+POST /api/my/listings accepts only {"season_ticket_id":"UUID","match_id":"UUID"}; returns 201 {"listing": {...}} with existing expanded listing fields and server-calculated price, status draft.
+PATCH /api/my/listings/{listing_id} accepts only {"season_ticket_id":"UUID"}; returns 200 with same listing envelope. Match and listing ID stay unchanged.
+GET /api/my/listings/{listing_id}/eligible-tickets returns {"items":[...]} with existing ticket fields plus price_kopecks. Includes current ticket if eligible.
+DELETE /api/my/listings/{listing_id} has no body; returns 200 {"deleted":true,"listing_id":"UUID"}. Only owned draft with no orders in development, ALLOW_DEMO_SEED=1, parma-demo/mock club.
+Existing withdraw endpoint unchanged. Demo publication enabled; reservations and payment remain disabled.
+Price is the stored match/seat base tariff (integer kopecks), currently only demo. No real tariff source. Missing price returns 409 price_not_available; preview excludes unpriced options. Client price rejected with 400 price_is_read_only. PATCH extra fields: 400 immutable_field. POST extra fields: 400 invalid_listing. Ownership errors 404; duplicate, invalid state, unverified ticket, unavailable match or linked orders 409; demo deletion disabled 403. Existing authentication errors unchanged.
+Run flask --app wsgi:app db upgrade before seed-demo. Set APP_ENV=development and ALLOW_DEMO_SEED=1. Seed adds a second verified ticket for the first demo holder and inserts missing tariffs without overwriting existing ones. Existing listing prices are not repriced until an explicit edit. Season-specific entitlement still awaits provider integration.
 
-- GET /api/my/tickets: items with id, club_id, seat_id, season, verification_status, sector, row, number, venue_id, venue_name. Seat coordinates are strings.
-- GET /api/my/tickets/{ticket_id}/eligible-matches: items with id, club_id, opponent, starts_at (ISO 8601 UTC), status, venue_id, venue_name, match_type. Only verified owned tickets, future scheduled events at the ticket venue and club, excluding every existing listing for the ticket/event pair. Sorted by start time.
-- GET /api/matches?club_id=...&venue_id=...: public paginated catalog, includes venue_name. Use eligible-matches for seller selection.
-- POST /api/my/listings: JSON season_ticket_id, match_id, price_kopecks (integer 1..100000000). Server derives seat and status. Returns 201 with listing object, always draft.
-- GET /api/my/listings: items with id, season_ticket_id, match_id, price_kopecks, status, opponent, starts_at, sector, row, number, season, venue_id, venue_name.
-
-Errors retain existing codes: ticket_not_found (404), ticket_not_verified (409), match_not_found_for_ticket (404), match_not_available (409), listing_already_exists (409), invalid_price / invalid_listing (400). Authentication errors follow existing auth middleware.
-
-The model currently represents home events by club and venue; season-specific entitlement is not yet modeled. No real publication or payment is enabled by this workflow. Existing fictional purchase fixtures remain separate. seed-demo adds three unlisted future events on first run; existing event dates and seller drafts are preserved.
+POST /api/my/listings/{listing_id}/publish: no request body; 200 {"listing": {...}} with status published. Owned draft only, or repeat published request if still eligible. Demo environment and designated fixture events/tickets only, verified season 2026/27, future scheduled match, no orders, no competing published/reserved/sold seat, existing server tariff. Reprices on first publication. Errors: 403 publication_disabled; 404 listing_not_found, ticket_not_found, match_not_found_for_ticket; 409 listing_not_publishable, listing_has_orders, ticket_not_verified, match_not_available, listing_already_exists, ticket_not_eligible_for_demo, seat_conflict, price_not_available. Published listings remain noneditable/nondeletable; withdraw still requires provider cancellation. No real admission rights transferred.

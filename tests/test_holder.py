@@ -4,7 +4,7 @@ import pytest
 
 from app import create_app
 from app.extensions import db
-from app.models import Club, Match, Seat, SeasonTicket, User, Venue
+from app.models import Club, Match, Seat, SeasonTicket, User, Venue, MatchSeatPrice
 
 
 class TestConfig:
@@ -15,11 +15,13 @@ class TestConfig:
 
 
 @pytest.fixture
-def context():
+def context(monkeypatch):
+    monkeypatch.setenv("ALLOW_DEMO_SEED", "1")
     app = create_app(TestConfig)
+    app.config["APP_ENV"] = "development"
     with app.app_context():
         db.create_all()
-        club = Club(name="PARMA", slug="parma")
+        club = Club(name="PARMA", slug="parma-demo")
         user = User(phone="+79817716329", email="holder@example.com", password_hash="unused", role="holder")
         db.session.add_all([club, user])
         db.session.flush()
@@ -30,6 +32,8 @@ def context():
         match = Match(club_id=club.id, venue_id=venue.id, opponent="Guest",
                       starts_at=datetime.now(timezone.utc) + timedelta(days=7))
         db.session.add_all([seat, match])
+        db.session.flush()
+        db.session.add(MatchSeatPrice(match_id=match.id, seat_id=seat.id, price_kopecks=10000))
         db.session.commit()
         from app.auth import serializer
         token = serializer().dumps(user.id)
@@ -53,7 +57,7 @@ def test_ticket_claim_remains_unverified(context):
     assert claim.json["ticket"]["verification_status"] == "pending"
     listing = client.post("/api/my/listings", headers=headers, json={
         "season_ticket_id": claim.json["ticket"]["id"],
-        "match_id": match_id, "price_kopecks": 10000,
+        "match_id": match_id,
     })
     assert listing.status_code == 409
     assert listing.json["error"] == "ticket_not_verified"
@@ -70,7 +74,7 @@ def test_verified_ticket_can_create_draft_only(context):
         ticket.verification_status = "verified"  # Simulates future trusted provider adapter
         db.session.commit()
     payload = {"season_ticket_id": claim.json["ticket"]["id"],
-               "match_id": match_id, "price_kopecks": 10000}
+               "match_id": match_id}
     listing = client.post("/api/my/listings", headers=headers, json=payload)
     assert listing.status_code == 201
     assert listing.json["listing"]["status"] == "draft"

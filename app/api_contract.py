@@ -29,6 +29,11 @@ API_CONTRACT = {
         "POST /api/my/tickets",
         "GET /api/my/listings",
         "POST /api/my/listings",
+        "POST /api/my/listings/<id>/publish",
+        "PATCH /api/my/listings/<id>",
+        "DELETE /api/my/listings/<id>",
+        "GET /api/my/listings/<id>/eligible-tickets",
+        "GET /api/my/tickets/<id>/eligible-matches",
         "POST /api/my/listings/<id>/withdraw",
     ],
     "club_admin": [
