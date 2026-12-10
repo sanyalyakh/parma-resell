@@ -574,31 +574,39 @@ export default function SellerPage() {
           {!isLoading && !error && (
             <>
               {/* Статистика */}
-              <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-                <div className="rounded-2xl bg-white p-6 shadow-sm">
-                  <p className="text-sm text-gray-500">Опубликовано</p>
-                  <p className="mt-3 text-3xl font-black text-[#0057A8]">
+              <div className="mt-8 grid grid-cols-2 gap-3 sm:mt-10 sm:gap-5 lg:grid-cols-4">
+                <div className="rounded-2xl bg-white p-3 shadow-sm sm:p-6">
+                  <p className="text-xs text-gray-500 sm:text-sm">
+                    Опубликовано
+                  </p>
+                  <p className="mt-2 text-2xl font-black text-[#0057A8] sm:mt-3 sm:text-3xl">
                     {publishedCount}
                   </p>
                 </div>
 
-                <div className="rounded-2xl bg-white p-6 shadow-sm">
-                  <p className="text-sm text-gray-500">Черновики</p>
-                  <p className="mt-3 text-3xl font-black text-[#F28C28]">
+                <div className="rounded-2xl bg-white p-3 shadow-sm sm:p-6">
+                  <p className="text-xs text-gray-500 sm:text-sm">
+                    Черновики
+                  </p>
+                  <p className="mt-2 text-2xl font-black text-[#F28C28] sm:mt-3 sm:text-3xl">
                     {draftCount}
                   </p>
                 </div>
 
-                <div className="rounded-2xl bg-white p-6 shadow-sm">
-                  <p className="text-sm text-gray-500">Проданные</p>
-                  <p className="mt-3 text-3xl font-black text-[#0057A8]">
+                <div className="rounded-2xl bg-white p-3 shadow-sm sm:p-6">
+                  <p className="text-xs text-gray-500 sm:text-sm">
+                    Проданные
+                  </p>
+                  <p className="mt-2 text-2xl font-black text-[#0057A8] sm:mt-3 sm:text-3xl">
                     {soldCount}
                   </p>
                 </div>
 
-                <div className="rounded-2xl bg-white p-6 shadow-sm">
-                  <p className="text-sm text-gray-500">Сумма продаж</p>
-                  <p className="mt-3 text-3xl font-black text-[#F28C28]">
+                <div className="rounded-2xl bg-white p-3 shadow-sm sm:p-6">
+                  <p className="text-xs text-gray-500 sm:text-sm">
+                    Сумма продаж
+                  </p>
+                  <p className="mt-2 text-xl font-black text-[#F28C28] sm:mt-3 sm:text-3xl">
                     {totalSales.toLocaleString("ru-RU")} ₽
                   </p>
                 </div>
