@@ -39,6 +39,11 @@ type EligibleMatch = {
   venue_id: string;
   venue_name: string;
   match_type: string;
+  price_kopecks: number;
+};
+
+type EligibleTicket = SellerTicket & {
+  price_kopecks: number;
 };
 
 type ApiResponse<T> = {
@@ -112,19 +117,29 @@ export default function SellerPage() {
   const [eligibleMatches, setEligibleMatches] = useState<EligibleMatch[]>([]);
   const [selectedMatchId, setSelectedMatchId] = useState("");
 
-  const [price, setPrice] = useState("");
-
   const [isLoadingMatches, setIsLoadingMatches] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [formError, setFormError] = useState("");
   const [formSuccess, setFormSuccess] = useState("");
 
-  // Управление снятием предложения
-  const [confirmWithdrawId, setConfirmWithdrawId] = useState<string | null>(null);
-  const [isWithdrawing, setIsWithdrawing] = useState(false);
-  const [withdrawError, setWithdrawError] = useState("");
-  const [withdrawSuccess, setWithdrawSuccess] = useState("");
+  // Редактирование предложения
+  const [editingOffer, setEditingOffer] = useState<SellerOffer | null>(null);
+  const [eligibleTickets, setEligibleTickets] = useState<EligibleTicket[]>([]);
+  const [selectedEditTicketId, setSelectedEditTicketId] = useState("");
+  const [isLoadingEligibleTickets, setIsLoadingEligibleTickets] = useState(false);
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
+  const [editError, setEditError] = useState("");
+
+  // Временное физическое удаление тестовых черновиков
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+  const [deleteSuccess, setDeleteSuccess] = useState("");
+
+  // Публикация предложения
+  const [publishingId, setPublishingId] = useState<string | null>(null);
+  const [publishError, setPublishError] = useState("");
 
   useEffect(() => {
     let isMounted = true;
@@ -201,10 +216,28 @@ export default function SellerPage() {
       .filter((offer) => offer.status === "sold")
       .reduce((sum, offer) => sum + offer.price_kopecks, 0) / 100;
 
-  // Выбранный абонемент
+  // Выбранный абонемент и рассчитанная backend цена для создания
   const selectedTicket = tickets.find(
     (ticket) => ticket.id === selectedTicketId
   );
+  const selectedEligibleMatch = eligibleMatches.find(
+    (match) => match.id === selectedMatchId
+  );
+
+  const selectedEligibleTicket = eligibleTickets.find(
+    (ticket) => ticket.id === selectedEditTicketId
+  );
+
+  const refreshOffers = async () => {
+    const response = await fetch("/api/my/listings", { cache: "no-store" });
+    const data: ApiResponse<SellerOffer> = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.message || "Не удалось обновить список предложений");
+    }
+
+    setOffers(data.items || []);
+  };
 
   // Загрузка подходящих матчей для выбранного абонемента
   const handleTicketChange = async (ticketId: string) => {
@@ -258,19 +291,8 @@ export default function SellerPage() {
     setFormError("");
     setFormSuccess("");
 
-    if (!selectedTicketId || !selectedMatchId || !price) {
-      setFormError("Выберите абонемент, матч и укажите цену.");
-      return;
-    }
-
-    const priceInRubles = Number(price);
-
-    if (
-      !Number.isSafeInteger(priceInRubles) ||
-      priceInRubles <= 0 ||
-      priceInRubles > 1_000_000
-    ) {
-      setFormError("Цена должна быть целым числом от 1 до 1 000 000 ₽.");
+    if (!selectedTicketId || !selectedMatchId) {
+      setFormError("Выберите абонемент и матч.");
       return;
     }
 
@@ -285,7 +307,6 @@ export default function SellerPage() {
         body: JSON.stringify({
           season_ticket_id: selectedTicketId,
           match_id: selectedMatchId,
-          price_kopecks: priceInRubles * 100,
         }),
       });
 
@@ -298,21 +319,11 @@ export default function SellerPage() {
       }
 
       // Обновляем список предложений из backend
-      const listingsResponse = await fetch("/api/my/listings", {
-        cache: "no-store",
-      });
-
-      if (listingsResponse.ok) {
-        const listingsData: ApiResponse<SellerOffer> =
-          await listingsResponse.json();
-
-        setOffers(listingsData.items || []);
-      }
+      await refreshOffers();
 
       setSelectedTicketId("");
       setSelectedMatchId("");
       setEligibleMatches([]);
-      setPrice("");
       setShowCreateForm(false);
 
       setStatusFilter("Все");
@@ -330,63 +341,183 @@ export default function SellerPage() {
     }
   };
 
-  // Снятие черновика с публикации
-  const handleWithdraw = async (listingId: string) => {
-    setWithdrawError("");
-    setWithdrawSuccess("");
-    setIsWithdrawing(true);
+  // Открытие окна редактирования и загрузка допустимых абонементов
+  const handleOpenEdit = async (offer: SellerOffer) => {
+    setEditingOffer(offer);
+    setEligibleTickets([]);
+    setSelectedEditTicketId(offer.season_ticket_id);
+    setEditError("");
+    setIsLoadingEligibleTickets(true);
 
     try {
       const response = await fetch(
-        `/api/my/listings/${encodeURIComponent(listingId)}/withdraw`,
-        {
-          method: "POST",
-        }
+        `/api/my/listings/${encodeURIComponent(offer.id)}/eligible-tickets`,
+        { cache: "no-store" }
       );
-
-      const data = await response.json();
+      const data: ApiResponse<EligibleTicket> = await response.json();
 
       if (!response.ok) {
         throw new Error(
-          data.message || "Не удалось снять предложение"
+          data.message || "Не удалось загрузить доступные абонементы"
         );
       }
 
-      // Сразу обновляем статус в интерфейсе
-      setOffers((previousOffers) =>
-        previousOffers.map((offer) =>
-          offer.id === listingId
-            ? { ...offer, status: "withdrawn" }
-            : offer
+      setEligibleTickets(data.items || []);
+
+      if (!(data.items || []).some((ticket) => ticket.id === offer.season_ticket_id)) {
+        setSelectedEditTicketId(data.items?.[0]?.id || "");
+      }
+    } catch (error) {
+      setEditError(
+        error instanceof Error
+          ? error.message
+          : "Не удалось загрузить доступные абонементы"
+      );
+    } finally {
+      setIsLoadingEligibleTickets(false);
+    }
+  };
+
+  // Сохранение выбранного абонемента. Матч и цена отдельно не отправляются.
+  const handleSaveEdit = async () => {
+    if (!editingOffer || !selectedEditTicketId) {
+      setEditError("Выберите абонемент.");
+      return;
+    }
+
+    setIsSavingEdit(true);
+    setEditError("");
+
+    try {
+      const response = await fetch(
+        `/api/my/listings/${encodeURIComponent(editingOffer.id)}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            season_ticket_id: selectedEditTicketId,
+          }),
+        }
+      );
+
+      const responseText = await response.text();
+
+      let data: { message?: string; error?: string } = {};
+
+      if (responseText.trim()) {
+        try {
+          data = JSON.parse(responseText);
+        } catch {
+          throw new Error("Сервер вернул некорректный ответ.");
+        }
+      }
+
+      if (!response.ok) {
+        throw new Error(
+          data.message || data.error || "Не удалось изменить предложение"
+        );
+      }
+
+      await refreshOffers();
+
+      setEditingOffer(null);
+      setEligibleTickets([]);
+      setSelectedEditTicketId("");
+      setFormSuccess("Абонемент изменён, цена автоматически пересчитана.");
+      setStatusFilter("Все");
+    } catch (error) {
+      setEditError(
+        error instanceof Error
+          ? error.message
+          : "Произошла ошибка при изменении предложения"
+      );
+    } finally {
+      setIsSavingEdit(false);
+    }
+  };
+
+  // Физическое удаление тестового черновика
+  const handleDeleteOffer = async (listingId: string) => {
+    setIsDeleting(true);
+    setDeleteError("");
+
+    try {
+      const response = await fetch(
+        `/api/my/listings/${encodeURIComponent(listingId)}`,
+        { method: "DELETE" }
+      );
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Не удалось удалить предложение");
+      }
+
+      setOffers((current) => current.filter((offer) => offer.id !== listingId));
+      setConfirmDeleteId(null);
+      setDeleteSuccess("Тестовое предложение удалено.");
+    } catch (error) {
+      setDeleteError(
+        error instanceof Error
+          ? error.message
+          : "Произошла ошибка при удалении предложения"
+      );
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  // Публикация черновика
+  const handlePublishOffer = async (listingId: string) => {
+    setPublishingId(listingId);
+    setPublishError("");
+    setFormSuccess("");
+
+    try {
+      const response = await fetch(
+        `/api/my/listings/${encodeURIComponent(listingId)}/publish`,
+        { method: "POST" }
+      );
+
+      const responseText = await response.text();
+
+      let data: {
+        listing?: SellerOffer;
+        message?: string;
+        error?: string;
+      } = {};
+
+      try {
+        data = responseText ? JSON.parse(responseText) : {};
+      } catch {
+        throw new Error("Сервер вернул некорректный ответ при публикации.");
+      }
+
+      if (!response.ok) {
+        throw new Error(
+          data.message || data.error || "Не удалось опубликовать предложение"
+        );
+      }
+
+      if (!data.listing) {
+        throw new Error("Сервер не вернул обновлённое предложение.");
+      }
+
+      setOffers((current) =>
+        current.map((offer) =>
+          offer.id === listingId ? data.listing! : offer
         )
       );
 
-      setConfirmWithdrawId(null);
-      setWithdrawSuccess("Черновик успешно снят с публикации.");
-
-      // Синхронизируем список с backend
-      try {
-        const listingsResponse = await fetch("/api/my/listings", {
-          cache: "no-store",
-        });
-
-        if (listingsResponse.ok) {
-          const listingsData: ApiResponse<SellerOffer> =
-            await listingsResponse.json();
-
-          setOffers(listingsData.items || []);
-        }
-      } catch {
-        // Уже подтверждённый результат сохраняем в интерфейсе.
-      }
+      setStatusFilter("Все");
+      setFormSuccess("Предложение успешно опубликовано.");
     } catch (error) {
-      setWithdrawError(
+      setPublishError(
         error instanceof Error
           ? error.message
-          : "Произошла ошибка при снятии предложения"
+          : "Произошла ошибка при публикации предложения"
       );
     } finally {
-      setIsWithdrawing(false);
+      setPublishingId(null);
     }
   };
 
@@ -400,13 +531,33 @@ export default function SellerPage() {
             PARMA RESELL
           </p>
 
-          <h1 className="mt-4 text-3xl font-black text-gray-900">
-            Кабинет продавца
-          </h1>
+          <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <h1 className="text-3xl font-black text-gray-900">
+              Кабинет продавца
+            </h1>
+
+            <button
+              type="button"
+              onClick={() => {
+                setShowCreateForm(true);
+                setFormError("");
+                setFormSuccess("");
+              }}
+              className="w-full rounded-xl bg-[#0057A8] px-6 py-3 font-bold text-white transition hover:bg-[#004580] sm:w-auto"
+            >
+              + Создать предложение
+            </button>
+          </div>
 
           <p className="mt-2 text-gray-500">
             Управляйте своими абонементами и предложениями
           </p>
+
+          {formSuccess && (
+            <div className="mt-5 rounded-xl bg-green-50 p-4 text-sm font-semibold text-green-700">
+              {formSuccess}
+            </div>
+          )}
 
           {isLoading && (
             <p className="mt-10 text-center text-gray-500">
@@ -536,15 +687,21 @@ export default function SellerPage() {
                   ))}
                 </div>
 
-                {withdrawSuccess && (
+                {deleteSuccess && (
                   <div className="mt-5 rounded-xl bg-green-50 p-4 text-sm font-semibold text-green-700">
-                    {withdrawSuccess}
+                    {deleteSuccess}
                   </div>
                 )}
 
-                {withdrawError && (
+                {deleteError && (
                   <div className="mt-5 rounded-xl bg-red-50 p-4 text-sm font-semibold text-red-600">
-                    {withdrawError}
+                    {deleteError}
+                  </div>
+                )}
+
+                {publishError && (
+                  <div className="mt-5 rounded-xl bg-red-50 p-4 text-sm font-semibold text-red-600">
+                    {publishError}
                   </div>
                 )}
 
@@ -616,38 +773,50 @@ export default function SellerPage() {
                           </p>
                         </div>
 
-                        {/* Снятие черновика */}
+                        {/* Управление тестовыми черновиками */}
                         {offer.status === "draft" && (
-                          <div className="mt-5">
-                            {confirmWithdrawId === offer.id ? (
-                              <div className="rounded-xl border border-orange-200 bg-orange-50 p-4">
+                          <div className="mt-5 space-y-3">
+                            <button
+                              type="button"
+                              onClick={() => handlePublishOffer(offer.id)}
+                              disabled={publishingId !== null}
+                              className="w-full rounded-xl bg-[#F28C28] px-4 py-3 text-sm font-bold text-white transition hover:bg-[#e47b19] disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                              {publishingId === offer.id ? "Публикуем..." : "Опубликовать"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleOpenEdit(offer)}
+                              className="w-full rounded-xl bg-[#0057A8] px-4 py-3 text-sm font-bold text-white transition hover:bg-[#004580]"
+                            >
+                              Редактировать абонемент
+                            </button>
+
+                            {confirmDeleteId === offer.id ? (
+                              <div className="rounded-xl border border-red-200 bg-red-50 p-4">
                                 <p className="font-bold text-gray-900">
-                                  Снять этот черновик?
+                                  Удалить это предложение?
                                 </p>
-
                                 <p className="mt-2 text-sm text-gray-600">
-                                  Предложение будет снято и перестанет отображаться
-                                  среди доступных для дальнейшей публикации.
+                                  Черновик будет физически удалён, а комбинация абонемента и матча освободится.
                                 </p>
-
                                 <div className="mt-4 flex flex-wrap gap-2">
                                   <button
                                     type="button"
-                                    onClick={() => handleWithdraw(offer.id)}
-                                    disabled={isWithdrawing}
+                                    onClick={() => handleDeleteOffer(offer.id)}
+                                    disabled={isDeleting}
                                     className="rounded-lg bg-red-600 px-4 py-2 text-sm font-bold text-white transition hover:bg-red-700 disabled:opacity-50"
                                   >
-                                    {isWithdrawing ? "Снимаем..." : "Да, снять"}
+                                    {isDeleting ? "Удаляем..." : "Да, удалить"}
                                   </button>
-
                                   <button
                                     type="button"
                                     onClick={() => {
-                                      setConfirmWithdrawId(null);
-                                      setWithdrawError("");
+                                      setConfirmDeleteId(null);
+                                      setDeleteError("");
                                     }}
-                                    disabled={isWithdrawing}
-                                    className="rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm font-bold text-gray-600 transition hover:bg-gray-50"
+                                    disabled={isDeleting}
+                                    className="rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm font-bold text-gray-600 transition hover:bg-gray-50 disabled:opacity-50"
                                   >
                                     Отмена
                                   </button>
@@ -657,13 +826,13 @@ export default function SellerPage() {
                               <button
                                 type="button"
                                 onClick={() => {
-                                  setConfirmWithdrawId(offer.id);
-                                  setWithdrawError("");
-                                  setWithdrawSuccess("");
+                                  setConfirmDeleteId(offer.id);
+                                  setDeleteError("");
+                                  setDeleteSuccess("");
                                 }}
-                                className="w-full rounded-xl border border-orange-200 px-4 py-3 text-sm font-bold text-orange-600 transition hover:bg-orange-50"
+                                className="w-full rounded-xl border border-red-200 px-4 py-3 text-sm font-bold text-red-600 transition hover:bg-red-50"
                               >
-                                Снять черновик
+                                Удалить предложение
                               </button>
                             )}
                           </div>
@@ -683,41 +852,182 @@ export default function SellerPage() {
                   </div>
                 )}
               </section>
-              {/* Создание предложения */}
-              <section className="mt-12">
-                <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-                  <div>
-                    <h2 className="text-2xl font-black text-gray-900">
-                      Создание предложения
-                    </h2>
-                    <p className="mt-2 text-sm text-gray-500">
-                      Выберите абонемент, матч и укажите стоимость.
-                    </p>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowCreateForm(!showCreateForm);
-                      setFormError("");
-                      setFormSuccess("");
-                    }}
-                    className="rounded-xl bg-[#0057A8] px-6 py-3 font-bold text-white transition hover:bg-[#004580]"
+              {/* Модальное окно редактирования предложения */}
+              {editingOffer && (
+                <div
+                  className="fixed inset-0 z-[110] flex items-center justify-center bg-black/50 p-4"
+                  onClick={(event) => {
+                    if (event.target === event.currentTarget && !isSavingEdit) {
+                      setEditingOffer(null);
+                      setEditError("");
+                    }
+                  }}
+                >
+                  <div
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="edit-offer-title"
+                    className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl sm:p-8"
                   >
-                    {showCreateForm ? "Скрыть форму" : "+ Создать предложение"}
-                  </button>
-                </div>
+                    <div className="mb-7 flex items-start justify-between gap-4">
+                      <div>
+                        <h2 id="edit-offer-title" className="text-2xl font-black text-gray-900">
+                          Редактирование предложения
+                        </h2>
+                        <p className="mt-2 text-sm text-gray-500">
+                          Матч останется прежним. Можно изменить только абонемент.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingOffer(null);
+                          setEditError("");
+                        }}
+                        disabled={isSavingEdit}
+                        aria-label="Закрыть окно"
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-2xl text-gray-500 transition hover:bg-gray-100 disabled:opacity-50"
+                      >
+                        ×
+                      </button>
+                    </div>
 
-                {formSuccess && (
-                  <div className="mt-5 rounded-xl bg-green-50 p-4 text-sm font-semibold text-green-700">
-                    {formSuccess}
+                    <div className="rounded-xl bg-[#F3F6FA] p-4">
+                      <p className="text-xs font-bold uppercase tracking-wider text-gray-500">
+                        Матч
+                      </p>
+                      <p className="mt-2 font-bold text-gray-900">
+                        ПАРМА — {editingOffer.opponent || "Соперник не указан"}
+                      </p>
+                      <p className="mt-1 text-sm text-gray-500">
+                        {formatDate(editingOffer.starts_at)} · {formatTime(editingOffer.starts_at)}
+                      </p>
+                    </div>
+
+                    <div className="mt-6">
+                      <label className="block text-sm font-bold text-gray-700">
+                        Выберите другой абонемент
+                      </label>
+
+                      {isLoadingEligibleTickets ? (
+                        <p className="mt-3 text-sm text-gray-500">
+                          Загружаем доступные абонементы...
+                        </p>
+                      ) : eligibleTickets.length > 0 ? (
+                        <>
+                          <select
+                            value={selectedEditTicketId}
+                            onChange={(event) => setSelectedEditTicketId(event.target.value)}
+                            className="mt-2 w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-gray-900 outline-none transition focus:border-[#0057A8]"
+                          >
+                            {eligibleTickets.map((ticket) => (
+                              <option key={ticket.id} value={ticket.id}>
+                                Сезон {ticket.season} · Сектор {ticket.sector} · Ряд {ticket.row} · Место {ticket.number}
+                              </option>
+                            ))}
+                          </select>
+
+                          {selectedEligibleTicket && (
+                            <div className="mt-4 rounded-xl border border-blue-100 bg-[#F3F6FA] p-4">
+                              <p className="font-bold text-gray-900">
+                                Сектор {selectedEligibleTicket.sector} · Ряд {selectedEligibleTicket.row} · Место {selectedEligibleTicket.number}
+                              </p>
+                              <p className="mt-1 text-sm text-gray-500">
+                                {selectedEligibleTicket.venue_name} · Сезон {selectedEligibleTicket.season}
+                              </p>
+                              <p className="mt-4 text-xs font-bold uppercase tracking-wider text-gray-500">
+                                Новая автоматическая цена
+                              </p>
+                              <p className="mt-1 text-2xl font-black text-[#F28C28]">
+                                {(selectedEligibleTicket.price_kopecks / 100).toLocaleString("ru-RU")} ₽
+                              </p>
+                            </div>
+                          )}
+                        </>
+                      ) : (
+                        <p className="mt-3 rounded-xl bg-orange-50 p-4 text-sm text-orange-800">
+                          Для этого матча нет других доступных проверенных абонементов.
+                        </p>
+                      )}
+                    </div>
+
+                    {editError && (
+                      <div className="mt-5 rounded-xl bg-red-50 p-4 text-sm text-red-600">
+                        {editError}
+                      </div>
+                    )}
+
+                    <div className="mt-7 flex flex-col gap-3 sm:flex-row">
+                      <button
+                        type="button"
+                        onClick={handleSaveEdit}
+                        disabled={
+                          !selectedEditTicketId ||
+                          isLoadingEligibleTickets ||
+                          isSavingEdit ||
+                          selectedEditTicketId === editingOffer.season_ticket_id
+                        }
+                        className="rounded-xl bg-[#F28C28] px-7 py-3 font-bold text-white transition hover:bg-[#e47b19] disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {isSavingEdit ? "Сохраняем..." : "Сохранить изменения"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingOffer(null);
+                          setEditError("");
+                        }}
+                        disabled={isSavingEdit}
+                        className="rounded-xl border border-gray-200 px-7 py-3 font-bold text-gray-600 transition hover:bg-gray-50 disabled:opacity-50"
+                      >
+                        Отмена
+                      </button>
+                    </div>
                   </div>
-                )}
+                </div>
+              )}
 
-                {showCreateForm && (
-                  <div className="mt-6 rounded-2xl bg-white p-5 shadow-sm sm:p-8">
+              {/* Модальное окно создания предложения */}
+              {showCreateForm && (
+                <div
+                  className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4"
+                  onClick={(event) => {
+                    if (event.target === event.currentTarget && !isSubmitting) {
+                      setShowCreateForm(false);
+                    }
+                  }}
+                >
+                  <div
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="create-offer-title"
+                    className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl sm:p-8"
+                  >
+                    <div className="mb-7 flex items-start justify-between gap-4">
+                      <div>
+                        <h2
+                          id="create-offer-title"
+                          className="text-2xl font-black text-gray-900"
+                        >
+                          Создание предложения
+                        </h2>
+                        <p className="mt-2 text-sm text-gray-500">
+                          Выберите абонемент и матч. Стоимость рассчитает система автоматически.
+                        </p>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => setShowCreateForm(false)}
+                        disabled={isSubmitting}
+                        aria-label="Закрыть окно"
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-2xl text-gray-500 transition hover:bg-gray-100 hover:text-gray-900 disabled:opacity-50"
+                      >
+                        ×
+                      </button>
+                    </div>
+
                     <div className="space-y-7">
-
                       {/* Выбор абонемента */}
                       <div>
                         <label className="block text-sm font-bold text-gray-700">
@@ -827,24 +1137,23 @@ export default function SellerPage() {
                       {/* Цена */}
                       <div>
                         <label className="block text-sm font-bold text-gray-700">
-                          3. Цена предложения (₽)
+                          3. Автоматическая стоимость
                         </label>
 
-                        <input
-                          type="number"
-                          min="1"
-                          max="1000000"
-                          step="1"
-                          value={price}
-                          onChange={(e) => setPrice(e.target.value)}
-                          disabled={!selectedMatchId}
-                          placeholder="Например, 1500"
-                          className="mt-2 w-full rounded-xl border border-gray-200 px-4 py-3 text-gray-900 outline-none transition focus:border-[#0057A8] disabled:cursor-not-allowed disabled:bg-gray-100"
-                        />
-
-                        <p className="mt-2 text-xs text-gray-400">
-                          Укажите стоимость в целых рублях.
-                        </p>
+                        <div className="mt-2 rounded-xl border border-blue-100 bg-[#F3F6FA] px-4 py-4">
+                          {selectedEligibleMatch ? (
+                            <p className="text-2xl font-black text-[#F28C28]">
+                              {(selectedEligibleMatch.price_kopecks / 100).toLocaleString("ru-RU")} ₽
+                            </p>
+                          ) : (
+                            <p className="text-sm text-gray-500">
+                              Стоимость появится после выбора матча.
+                            </p>
+                          )}
+                          <p className="mt-2 text-xs text-gray-500">
+                            Цена рассчитывается автоматически на сервере по тарифу выбранного места и матча.
+                          </p>
+                        </div>
                       </div>
 
                       {/* Ошибка */}
@@ -862,7 +1171,6 @@ export default function SellerPage() {
                           disabled={
                             !selectedTicketId ||
                             !selectedMatchId ||
-                            !price ||
                             isSubmitting ||
                             isLoadingMatches
                           }
@@ -878,19 +1186,19 @@ export default function SellerPage() {
                             setSelectedTicketId("");
                             setSelectedMatchId("");
                             setEligibleMatches([]);
-                            setPrice("");
                             setFormError("");
                             setFormSuccess("");
                           }}
-                          className="rounded-xl border border-gray-200 px-7 py-3 font-bold text-gray-600 transition hover:bg-gray-50"
+                          disabled={isSubmitting}
+                          className="rounded-xl border border-gray-200 px-7 py-3 font-bold text-gray-600 transition hover:bg-gray-50 disabled:opacity-50"
                         >
                           Отмена
                         </button>
                       </div>
                     </div>
                   </div>
-                )}
-              </section>
+                </div>
+              )}
             </>
           )}
         </div>

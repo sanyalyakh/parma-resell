@@ -40,8 +40,12 @@ export default function LoginPage() {
         throw new Error(data.message || "Ошибка входа");
       }
       router.push("/profile");
-    } catch {
-      setError("Не удалось выполнить вход. Попробуй ещё раз.");
+    } catch (error) {
+      setError(
+        error instanceof Error
+          ? error.message
+          : "Не удалось выполнить вход. Попробуй ещё раз."
+      );
     } finally {
       setLoading(false);
     }

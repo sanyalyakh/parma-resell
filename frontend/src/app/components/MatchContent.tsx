@@ -45,6 +45,7 @@ export default function MatchContent({
   const [selectedRow, setSelectedRow] = useState<number | null>(null);
   const [selectedSeat, setSelectedSeat] = useState<number | null>(null);
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc");
+  const [isPurchaseModalOpen, setIsPurchaseModalOpen] = useState(false);
 
   // Меняем ключ только при выборе предложения.
   // Это обновляет внутреннее состояние подсветки карты.
@@ -59,6 +60,13 @@ export default function MatchContent({
     sortOrder === "asc"
       ? a.price - b.price
       : b.price - a.price
+  );
+
+  const selectedOffer = offers.find(
+    (offer) =>
+      normalizeSector(offer.sector) === normalizeSector(selectedSector) &&
+      offer.row === selectedRow &&
+      offer.seat === selectedSeat
   );
 
   const handleOfferSelect = (offer: (typeof offers)[number]) => {
@@ -86,6 +94,9 @@ export default function MatchContent({
           onSectorChange={setSelectedSector}
           onRowChange={setSelectedRow}
           onSeatChange={setSelectedSeat}
+          isPurchaseModalOpen={isPurchaseModalOpen}
+          onPurchaseModalOpen={() => setIsPurchaseModalOpen(true)}
+          onPurchaseModalClose={() => setIsPurchaseModalOpen(false)}
         />
       </div>
 
@@ -182,6 +193,15 @@ export default function MatchContent({
             <p className="rounded-xl bg-[#F3F6FA] p-5 text-center text-sm text-gray-500">
               В выбранном секторе пока нет предложений.
             </p>
+          )}
+          {selectedOffer && (
+            <button
+              type="button"
+              onClick={() => setIsPurchaseModalOpen(true)}
+              className="mt-5 hidden w-full rounded-xl bg-[#F28C28] px-6 py-3 font-bold text-white transition hover:bg-[#e47b19] lg:block"
+            >
+              Перейти к покупке
+            </button>
           )}
         </div>
       </aside>

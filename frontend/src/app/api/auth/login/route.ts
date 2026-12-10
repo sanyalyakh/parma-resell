@@ -42,9 +42,14 @@ export async function POST(request: NextRequest) {
     });
 
     return result;
-  } catch {
+  } catch (error) {
+    console.error("Ошибка авторизации:", error);
+
     return NextResponse.json(
-      { message: "Не удалось выполнить вход" },
+      {
+        message:
+          error instanceof Error ? error.message : "Неизвестная ошибка",
+      },
       { status: 500 }
     );
   }

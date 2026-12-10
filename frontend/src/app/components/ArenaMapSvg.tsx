@@ -328,8 +328,6 @@ export default function ArenaMapSvg({
           blockSeats.length > 0 &&
           blockSeats.every((seat) => seat.status === "sold");
 
-        // Сектор доступен для выбора, если в нём есть предложения
-        // и он не отмечен как полностью проданный.
         const hasOffers = blockOffers.length > 0;
         const isUnavailable = !hasOffers || isSoldOut;
 
@@ -496,7 +494,6 @@ export default function ArenaMapSvg({
                         aria-label={tooltip}
                         aria-pressed={isSelected}
                         aria-disabled={isUnavailable}
-                        title={tooltip}
                         className="focus:outline-none"
                         style={{
                           cursor: isUnavailable

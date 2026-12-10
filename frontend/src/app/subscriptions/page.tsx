@@ -1,56 +1,82 @@
+
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import Header from "@/app/components/Header";
 
-type Subscription = {
-  id: number;
-  number: string;
+type TicketVerificationStatus =
+  | "pending"
+  | "verified"
+  | "rejected"
+  | "revoked";
+
+type SeasonTicket = {
+  id: string;
+  club_id: string;
+  seat_id: string;
   season: string;
+  verification_status: TicketVerificationStatus;
   sector: string;
-  row: number;
-  seat: number;
-  status: "Активен" | "Истёк";
+  row: string;
+  number: string;
+  venue_id: string;
+  venue_name: string;
 };
 
-const subscriptions: Subscription[] = [
-  {
-    id: 1,
-    number: "001",
-    season: "2026/2027",
-    sector: "Сектор A",
-    row: 3,
-    seat: 12,
-    status: "Активен",
-  },
-  {
-    id: 2,
-    number: "002",
-    season: "2026/2027",
-    sector: "Сектор B",
-    row: 5,
-    seat: 8,
-    status: "Активен",
-  },
-  {
-    id: 3,
-    number: "003",
-    season: "2025/2026",
-    sector: "Сектор C",
-    row: 2,
-    seat: 15,
-    status: "Истёк",
-  },
-];
+const ticketStatusLabels: Record<TicketVerificationStatus, string> = {
+  verified: "Подтверждён",
+  pending: "Ожидает подтверждения",
+  rejected: "Отклонён",
+  revoked: "Аннулирован",
+};
 
 export default function SubscriptionsPage() {
-  const [showExpired, setShowExpired] = useState(false);
+  const [subscriptions, setSubscriptions] = useState<SeasonTicket[]>([]);
+  const [showAll, setShowAll] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
-  const filteredSubscriptions = showExpired
+  useEffect(() => {
+    async function loadSubscriptions() {
+      try {
+        setLoading(true);
+        setError("");
+
+        const response = await fetch("/api/my/tickets", {
+          method: "GET",
+          cache: "no-store",
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(
+            response.status === 401
+              ? "Необходимо войти в аккаунт, чтобы увидеть абонементы."
+              : data.message || "Не удалось загрузить абонементы."
+          );
+        }
+
+        setSubscriptions(data.items ?? []);
+      } catch (err) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Не удалось загрузить абонементы."
+        );
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    loadSubscriptions();
+  }, []);
+
+  const filteredSubscriptions = showAll
     ? subscriptions
     : subscriptions.filter(
-        (subscription) => subscription.status === "Активен"
+        (ticket) => ticket.verification_status === "verified"
       );
 
   return (
@@ -86,20 +112,20 @@ export default function SubscriptionsPage() {
 
           <div className="mt-8 flex flex-wrap gap-3">
             <button
-              onClick={() => setShowExpired(false)}
+              onClick={() => setShowAll(false)}
               className={`rounded-xl px-5 py-2.5 text-sm font-bold transition ${
-                !showExpired
+                !showAll
                   ? "bg-[#0057A8] text-white"
                   : "bg-white text-gray-600 hover:bg-gray-100"
               }`}
             >
-              Активные
+              Подтверждённые
             </button>
 
             <button
-              onClick={() => setShowExpired(true)}
+              onClick={() => setShowAll(true)}
               className={`rounded-xl px-5 py-2.5 text-sm font-bold transition ${
-                showExpired
+                showAll
                   ? "bg-[#0057A8] text-white"
                   : "bg-white text-gray-600 hover:bg-gray-100"
               }`}
@@ -108,7 +134,20 @@ export default function SubscriptionsPage() {
             </button>
           </div>
 
-          {filteredSubscriptions.length > 0 ? (
+          {loading ? (
+            <div className="mt-8 rounded-2xl bg-white px-6 py-16 text-center shadow-sm">
+              <p className="font-semibold text-gray-500">
+                Загружаем абонементы...
+              </p>
+            </div>
+          ) : error ? (
+            <div className="mt-8 rounded-2xl border border-red-200 bg-white px-6 py-12 text-center shadow-sm">
+              <h2 className="text-xl font-black text-gray-900">
+                Не удалось загрузить абонементы
+              </h2>
+              <p className="mt-2 text-sm text-red-600">{error}</p>
+            </div>
+          ) : filteredSubscriptions.length > 0 ? (
             <div className="mt-8 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
               {filteredSubscriptions.map((subscription) => (
                 <div
@@ -123,21 +162,21 @@ export default function SubscriptionsPage() {
 
                       <span
                         className={`rounded-full px-3 py-1 text-xs font-bold ${
-                          subscription.status === "Активен"
+                          subscription.verification_status === "verified"
                             ? "bg-green-400/20 text-green-100"
                             : "bg-white/20 text-white"
                         }`}
                       >
-                        {subscription.status}
+                        {ticketStatusLabels[subscription.verification_status]}
                       </span>
                     </div>
 
                     <p className="mt-8 text-sm text-blue-200">
-                      Номер абонемента
+                      СЕЗОННЫЙ АБОНЕМЕНТ
                     </p>
 
                     <h2 className="mt-1 text-3xl font-black">
-                      № {subscription.number}
+                      ПАРМА
                     </h2>
 
                     <p className="mt-3 text-sm text-blue-100">
@@ -154,7 +193,7 @@ export default function SubscriptionsPage() {
                       <div className="rounded-xl bg-[#F3F6FA] p-3">
                         <p className="text-xs text-gray-500">Сектор</p>
                         <p className="mt-1 font-black text-gray-900">
-                          {subscription.sector.replace("Сектор ", "")}
+                          {subscription.sector}
                         </p>
                       </div>
 
@@ -168,10 +207,14 @@ export default function SubscriptionsPage() {
                       <div className="rounded-xl bg-[#F3F6FA] p-3">
                         <p className="text-xs text-gray-500">Место</p>
                         <p className="mt-1 font-black text-gray-900">
-                          {subscription.seat}
+                          {subscription.number}
                         </p>
                       </div>
                     </div>
+
+                    <p className="mt-4 text-sm text-gray-500">
+                      {subscription.venue_name}
+                    </p>
                   </div>
                 </div>
               ))}
@@ -198,11 +241,15 @@ export default function SubscriptionsPage() {
               </div>
 
               <h2 className="mt-5 text-xl font-black text-gray-900">
-                Абонементов пока нет
+                {subscriptions.length === 0
+                  ? "Абонементов пока нет"
+                  : "Подходящих абонементов нет"}
               </h2>
 
               <p className="mx-auto mt-2 max-w-sm text-sm text-gray-500">
-                Здесь появятся абонементы, привязанные к твоему номеру телефона.
+                {subscriptions.length === 0
+                  ? "Здесь появятся абонементы, привязанные к твоему номеру телефона."
+                  : "В этой категории пока нет абонементов."}
               </p>
             </div>
           )}

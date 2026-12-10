@@ -37,10 +37,11 @@ type SeatMapProps = {
   onSectorChange: (sector: string) => void;
   onRowChange: (row: number | null) => void;
   onSeatChange: (seat: number | null) => void;
+  isPurchaseModalOpen: boolean;
+  onPurchaseModalOpen: () => void;
+  onPurchaseModalClose: () => void;
 };
 
-// Приводим названия к единому формату:
-// "Сектор B" и "B" будут считаться одним сектором.
 const normalizeSector = (sector: string) =>
   sector.replace(/^сектор\s+/i, "").trim().toUpperCase();
 
@@ -55,32 +56,28 @@ export default function SeatMap({
   onSectorChange,
   onRowChange,
   onSeatChange,
+  isPurchaseModalOpen,
+  onPurchaseModalOpen,
+  onPurchaseModalClose,
 }: SeatMapProps) {
-  const [isPurchaseModalOpen, setIsPurchaseModalOpen] = useState(false);
+  const [selectedRegionId, setSelectedRegionId] = useState<string | null>(
+    () => {
+      const blocks =
+        layout.mapSections?.flatMap((section) => section.blocks) ?? [];
 
-    const [selectedRegionId, setSelectedRegionId] = useState<string | null>(
-      () => {
-        const blocks =
-          layout.mapSections?.flatMap((section) => section.blocks) ?? [];
-
-        return (
-          blocks.find(
-            (block) =>
-              normalizeSector(block.sectorCode) ===
-              normalizeSector(selectedSector)
-          )?.id ?? null
-        );
-      }
-    );
+      return (
+        blocks.find(
+          (block) =>
+            normalizeSector(block.sectorCode) ===
+            normalizeSector(selectedSector)
+        )?.id ?? null
+      );
+    }
+  );
 
   const sectorSeats = seats.filter(
     (seat) =>
       normalizeSector(seat.sector) === normalizeSector(selectedSector)
-  );
-
-  const availableOffers = offers.filter(
-    (offer) =>
-      normalizeSector(offer.sector) === normalizeSector(selectedSector)
   );
 
   const selectedOffer = offers.find(
@@ -119,20 +116,20 @@ export default function SeatMap({
     }
   };
 
-    const handleSectorChange = (sector: string) => {
-      const blocks =
-        layout.mapSections?.flatMap((section) => section.blocks) ?? [];
+  const handleSectorChange = (sector: string) => {
+    const blocks =
+      layout.mapSections?.flatMap((section) => section.blocks) ?? [];
 
-      const matchingBlock = blocks.find(
-        (block) =>
-          normalizeSector(block.sectorCode) === normalizeSector(sector)
-      );
+    const matchingBlock = blocks.find(
+      (block) =>
+        normalizeSector(block.sectorCode) === normalizeSector(sector)
+    );
 
-      setSelectedRegionId(matchingBlock?.id ?? null);
-      onSectorChange(sector);
-      onRowChange(null);
-      onSeatChange(null);
-    };
+    setSelectedRegionId(matchingBlock?.id ?? null);
+    onSectorChange(sector);
+    onRowChange(null);
+    onSeatChange(null);
+  };
 
   const handleRegionChange = (regionId: string, sectorCode: string) => {
     setSelectedRegionId(regionId);
@@ -274,7 +271,6 @@ export default function SeatMap({
         Выбран сектор:{" "}
         <span className="font-black text-[#0057A8]">
           {selectedRegion?.label ||
-            selectedRegion?.zoneName ||
             selectedSector ||
             "не выбран"}
         </span>
@@ -301,8 +297,8 @@ export default function SeatMap({
               </div>
               <button
                 type="button"
-                onClick={() => setIsPurchaseModalOpen(true)}
-                className="w-full rounded-xl bg-[#F28C28] px-6 py-3 font-bold text-white transition hover:bg-[#e47b19] sm:w-auto"
+                onClick={onPurchaseModalOpen}
+                className="w-full rounded-xl bg-[#F28C28] px-6 py-3 font-bold text-white transition hover:bg-[#e47b19] sm:w-auto lg:hidden"
               >
                 Перейти к покупке
               </button>
@@ -377,7 +373,7 @@ export default function SeatMap({
         <div
           className="fixed inset-0 z-[100] flex h-dvh items-start justify-center overflow-y-auto overscroll-contain bg-black/50 px-4 py-4 pt-[max(16px,env(safe-area-inset-top))] pb-[max(16px,env(safe-area-inset-bottom))] backdrop-blur-[2px]"
           style={{ animation: "purchaseOverlayIn 180ms ease-out" }}
-          onClick={() => setIsPurchaseModalOpen(false)}
+          onClick={onPurchaseModalClose}
         >
           <div
             role="dialog"
@@ -391,7 +387,7 @@ export default function SeatMap({
           >
             <button
               type="button"
-              onClick={() => setIsPurchaseModalOpen(false)}
+              onClick={onPurchaseModalClose}
               aria-label="Закрыть окно"
               className="absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-full text-2xl text-gray-400 transition hover:bg-gray-100 hover:text-gray-700"
             >
@@ -475,7 +471,7 @@ export default function SeatMap({
 
             <button
               type="button"
-              onClick={() => setIsPurchaseModalOpen(false)}
+              onClick={onPurchaseModalClose}
               className="mt-6 w-full rounded-xl bg-[#0057A8] px-6 py-3 font-bold text-white transition hover:bg-[#004580]"
             >
               Понятно

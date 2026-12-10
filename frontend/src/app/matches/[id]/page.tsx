@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { arenaLayouts } from "@/app/data/arenaLayouts";
 import MatchContent from "@/app/components/MatchContent";
 import type { Match } from "@/app/data/matches";
+import Link from "next/link";
 
 type ListingsResponse = {
   items: {
@@ -163,12 +164,12 @@ export default async function MatchPage({
           />
         </div>
 
-        <a
+        <Link
           href="/"
           className="mt-8 inline-block rounded-lg bg-[#0057A8] px-6 py-3 font-bold text-white transition hover:bg-[#004580]"
         >
           Вернуться к матчам
-        </a>
+        </Link>
       </div>
     </main>
   );
