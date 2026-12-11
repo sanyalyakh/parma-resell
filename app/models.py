@@ -42,6 +42,35 @@ class Venue(TimestampMixin, db.Model):
     name = db.Column(db.String(200), nullable=False)
 
 
+class VenueSector(db.Model):
+    __tablename__ = "venue_sectors"
+    id = db.Column(db.String(36), primary_key=True, default=new_id)
+    venue_id = db.Column(db.String(36), db.ForeignKey("venues.id"), nullable=False)
+    code = db.Column(db.String(100), nullable=False)
+    name = db.Column(db.String(200), nullable=False)
+    __table_args__ = (
+        db.UniqueConstraint("venue_id", "code", name="uq_venue_sector_code"),
+        db.UniqueConstraint("id", "venue_id", name="uq_sector_venue"),
+    )
+
+
+class VenueZone(db.Model):
+    __tablename__ = "venue_zones"
+    id = db.Column(db.String(36), primary_key=True, default=new_id)
+    venue_id = db.Column(db.String(36), nullable=False)
+    sector_id = db.Column(db.String(36), nullable=False)
+    code = db.Column(db.String(100), nullable=False)
+    svg_key = db.Column(db.String(150), nullable=False)
+    name = db.Column(db.String(200), nullable=False)
+    provider_zone_id = db.Column(db.String(150))
+    __table_args__ = (
+        db.ForeignKeyConstraint(["sector_id", "venue_id"], ["venue_sectors.id", "venue_sectors.venue_id"], name="fk_zone_sector_venue"),
+        db.UniqueConstraint("id", "venue_id", name="uq_zone_venue"),
+        db.UniqueConstraint("venue_id", "code", name="uq_venue_zone_code"),
+        db.UniqueConstraint("venue_id", "svg_key", name="uq_venue_svg_key"),
+    )
+
+
 class Seat(db.Model):
     __tablename__ = "seats"
     id = db.Column(db.String(36), primary_key=True, default=new_id)
@@ -49,7 +78,13 @@ class Seat(db.Model):
     sector = db.Column(db.String(60), nullable=False)
     row = db.Column(db.String(30), nullable=False)
     number = db.Column(db.String(30), nullable=False)
-    __table_args__ = (db.UniqueConstraint("venue_id", "sector", "row", "number", name="uq_seat_position"),)
+    zone_id = db.Column(db.String(36), nullable=True)
+    provider_seat_id = db.Column(db.String(150), nullable=True)
+    __table_args__ = (
+        db.UniqueConstraint("venue_id", "sector", "row", "number", name="uq_seat_position"),
+        db.UniqueConstraint("venue_id", "provider_seat_id", name="uq_venue_provider_seat"),
+        db.ForeignKeyConstraint(["zone_id", "venue_id"], ["venue_zones.id", "venue_zones.venue_id"], name="fk_seat_zone_venue"),
+    )
 
 
 class Match(TimestampMixin, db.Model):
