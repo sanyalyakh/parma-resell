@@ -6,7 +6,7 @@ from sqlalchemy import select
 
 from app.extensions import db
 from app.pricing import publication_allowed, DEMO_TICKETS
-from app.models import Club, Listing, Match, Seat, SeasonTicket, Venue
+from app.models import Club, Listing, Match, Seat, SeasonTicket, Venue, VenueSector, VenueZone
 
 bp = Blueprint("catalog", __name__, url_prefix="/api")
 
@@ -58,6 +58,38 @@ def match_detail(match_id):
     return jsonify(serialize_match(match))
 
 
+def zone_fields(seat, zones):
+    zone = zones.get(seat.zone_id)
+    return {
+        "sector_id": zone.sector_id if zone else None,
+        "zone_id": zone.id if zone else None,
+        "zone_code": zone.code if zone else None,
+        "svg_key": zone.svg_key if zone else None,
+    }
+
+
+def venue_zones(venue_id):
+    return {z.id: z for z in db.session.scalars(
+        select(VenueZone).where(VenueZone.venue_id == venue_id)
+    ).all()}
+
+
+@bp.get("/venues/<uuid:venue_id>/layout")
+def venue_layout(venue_id):
+    venue_id = str(venue_id)
+    if db.session.get(Venue, venue_id) is None:
+        return jsonify(error="venue_not_found"), 404
+    sectors = db.session.scalars(select(VenueSector).where(
+        VenueSector.venue_id == venue_id
+    ).order_by(VenueSector.code)).all()
+    zones = sorted(venue_zones(venue_id).values(), key=lambda z: z.code)
+    return jsonify(venue_id=venue_id, sectors=[{
+        "id": s.id, "code": s.code, "name": s.name,
+        "zones": [{"id": z.id, "code": z.code, "name": z.name,
+                   "svg_key": z.svg_key} for z in zones if z.sector_id == s.id],
+    } for s in sectors])
+
+
 def public_match_listings(match):
     club = db.session.get(Club, match.club_id)
     starts = match.starts_at
@@ -93,7 +125,9 @@ def match_listings(match_id):
     match = db.session.get(Match, str(match_id))
     if match is None:
         return jsonify(error="match_not_found"), 404
+    zones = venue_zones(match.venue_id)
     return jsonify(items=[{
+        **zone_fields(seat, zones),
         "id": listing.id, "match_id": match.id, "seat_id": seat.id,
         "sector": seat.sector, "row": seat.row, "number": seat.number,
         "price_kopecks": listing.price_kopecks, "status": listing.status,
@@ -115,6 +149,7 @@ def match_seats(match_id):
         previous = by_seat.get(seat.id)
         if previous is None or priority[listing.status] > priority[previous.status]:
             by_seat[seat.id] = listing
+    zones = venue_zones(match.venue_id)
     items = []
     for seat in seats:
         listing = by_seat.get(seat.id)
@@ -123,6 +158,7 @@ def match_seats(match_id):
             status = "unavailable"
         is_available = listing is not None and status == "available"
         items.append({
+            **zone_fields(seat, zones),
             "id": seat.id, "venue_id": seat.venue_id,
             "sector": seat.sector, "row": seat.row, "number": seat.number,
             "status": status,

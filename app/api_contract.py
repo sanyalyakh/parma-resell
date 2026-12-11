@@ -22,6 +22,7 @@ API_CONTRACT = {
         "GET /api/matches/<id>",
         "GET /api/matches/<id>/listings",
         "GET /api/matches/<id>/seats",
+        "GET /api/venues/<id>/layout",
     ],
     "holder": [
         "GET /api/my/tickets",
