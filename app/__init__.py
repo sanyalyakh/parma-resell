@@ -45,6 +45,8 @@ def create_app(config_class=Config):
 
     from app.demo_seed import init_app as init_demo_seed
     init_demo_seed(app)
+    from app.venue_layout import init_app as init_venue_layout
+    init_venue_layout(app)
 
     @app.after_request
     def security_headers(response):
